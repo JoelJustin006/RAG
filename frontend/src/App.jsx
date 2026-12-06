@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ChatProvider } from './context/ChatContext'
 import { ToastProvider } from './components/ui/Toast'
+import { CameraTransitionProvider } from './context/CameraTransitionContext'
 import Layout from './components/layout/Layout'
 import Landing from './pages/Landing'
 
@@ -45,7 +46,8 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <ChatProvider>
-            <Suspense fallback={<PageFallback />}>
+            <CameraTransitionProvider>
+              <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
@@ -68,7 +70,8 @@ export default function App() {
                 <Route path="/settings" element={<Settings />} />
               </Route>
             </Routes>
-          </Suspense>
+            </Suspense>
+            </CameraTransitionProvider>
           </ChatProvider>
         </AuthProvider>
       </ToastProvider>

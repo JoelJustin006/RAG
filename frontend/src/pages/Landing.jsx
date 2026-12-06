@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useCameraTransition } from '../context/CameraTransitionContext'
+import { TRANSITION_STATES, TRANSITION_MEDIA } from '../config/transitionMedia'
 import { getSystemHealth, getDashboardSummary } from '../services/api'
 import ScrollReveal from '../components/landing/ScrollReveal'
 import {
@@ -115,7 +116,7 @@ const BOTTOM_CARDS = [
 
 export default function Landing() {
     const { isAuthenticated, user, logout } = useAuth()
-    const { registerFocalTarget, diveTo, runReverseIfPending } = useCameraTransition()
+    const { transitionState, mediaStatus, diveTo } = useCameraTransition()
     const navigate = useNavigate()
 
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -123,9 +124,7 @@ export default function Landing() {
     const [healthState, setHealthState] = useState({ status: 'loading', data: null })
     const [summaryData, setSummaryData] = useState(null)
 
-    useEffect(() => {
-        runReverseIfPending()
-    }, [runReverseIfPending])
+    const isDiving = transitionState === TRANSITION_STATES.DIVE_PLAYING
 
     useEffect(() => {
         let active = true
@@ -189,8 +188,18 @@ export default function Landing() {
 
     return (
         <div id="home" className="relative min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col overflow-x-clip">
-            {/* 4. Subtle Knowledge Atmosphere Backdrop */}
+            {/* 4. Subtle Knowledge Atmosphere Backdrop (plus Hero Loop when supplied) */}
             <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+                {mediaStatus.heroLoop && transitionState === TRANSITION_STATES.HERO_IDLE && (
+                    <video
+                        src={TRANSITION_MEDIA.heroLoop}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        className="absolute inset-0 w-full h-full object-cover opacity-55"
+                    />
+                )}
                 <div className="absolute inset-0 aurora-gradient-bg animate-aurora-slow opacity-90" />
                 <svg
                     className="hidden md:block absolute inset-0 w-full h-full opacity-[0.06] dark:opacity-[0.09]"
@@ -311,7 +320,7 @@ export default function Landing() {
                 {/* 6–12. Cinematic 1440×900-Inspired Hero + Bento Dashboard Canvas */}
                 <section className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-10 pb-16 space-y-10">
                     {/* Hero Top Row: Headline + Floating AI Search Card */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+                    <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-end transition-opacity duration-500 ${isDiving ? 'opacity-0' : 'opacity-100'}`}>
                         <div className="lg:col-span-7 space-y-5">
                             <div className="motion-blur-reveal" style={{ animationDelay: '60ms' }}>
                                 <StatusBadge tone="ai" pulse>
@@ -401,11 +410,7 @@ export default function Landing() {
                         <div className="lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '600ms' }}>
                             <DocumentIntelligenceCard />
                         </div>
-                        <div
-                            ref={(el) => registerFocalTarget('hero', el)}
-                            className="md:col-span-2 lg:col-span-4 motion-cinematic-enter"
-                            style={{ animationDelay: '680ms' }}
-                        >
+                        <div className="md:col-span-2 lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '680ms' }}>
                             <AIChatPreviewCard />
                         </div>
                     </div>
@@ -508,10 +513,9 @@ export default function Landing() {
 
                         <ScrollReveal delay={80}>
                             <div
-                                ref={(el) => registerFocalTarget('showcase', el)}
                                 onClick={() => diveTo(isAuthenticated ? '/dashboard' : '/register')}
                                 className="cursor-pointer"
-                                title="Click to dive into the workspace"
+                                title="Click to enter the workspace"
                             >
                                 <ProductShowcase />
                             </div>

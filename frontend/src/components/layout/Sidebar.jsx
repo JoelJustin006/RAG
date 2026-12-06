@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
+import { useCameraTransition } from '../../context/CameraTransitionContext'
 import StatusBadge from '../ui/StatusBadge'
 
 const navItems = [
@@ -25,6 +26,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
     const location = useLocation()
     const navigate = useNavigate()
     const { isAuthenticated, user, logout } = useAuth()
+    const { returnToLanding } = useCameraTransition()
 
     useEffect(() => {
         if (!isAuthenticated) return
@@ -50,17 +52,20 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
     const content = (
         <aside className={`${isCollapsed ? 'w-20' : 'w-64'} aurora-glass border-y-0 border-l-0 rounded-none transition-all duration-300 flex flex-col h-full`}>
             <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between h-16">
-                <Link
-                    to="/"
-                    onClick={onCloseMobile}
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (onCloseMobile) onCloseMobile()
+                        returnToLanding()
+                    }}
                     title="Go to Homepage"
-                    className="font-bold text-base tracking-tight flex items-center gap-2.5 hover:opacity-85 transition-opacity cursor-pointer min-w-0"
+                    className="font-bold text-base tracking-tight flex items-center gap-2.5 hover:opacity-85 transition-opacity cursor-pointer min-w-0 text-left"
                 >
                     <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#695CE7] via-[#648CFF] to-[#42D6E8] flex items-center justify-center text-white shadow-[0_4px_16px_-2px_rgba(139,124,255,0.5)] shrink-0">
                         <Sparkles size={15} />
                     </div>
                     {!isCollapsed && <span className="truncate">RAG Assistant</span>}
-                </Link>
+                </button>
                 <button
                     onClick={() => (mobileOpen && onCloseMobile ? onCloseMobile() : setIsCollapsed(!isCollapsed))}
                     className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-2 rounded-lg hover:bg-[var(--surface-secondary)]/80 transition-colors shrink-0 cursor-pointer"
