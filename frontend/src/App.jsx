@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ChatProvider } from './context/ChatContext'
+import { ToastProvider } from './components/ui/Toast'
 import Layout from './components/layout/Layout'
 import Landing from './pages/Landing'
 
@@ -41,9 +42,10 @@ function ProtectedRoute({ children }) {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ChatProvider>
-          <Suspense fallback={<PageFallback />}>
+      <ToastProvider>
+        <AuthProvider>
+          <ChatProvider>
+            <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
@@ -67,8 +69,9 @@ export default function App() {
               </Route>
             </Routes>
           </Suspense>
-        </ChatProvider>
-      </AuthProvider>
+          </ChatProvider>
+        </AuthProvider>
+      </ToastProvider>
     </BrowserRouter>
   )
 }

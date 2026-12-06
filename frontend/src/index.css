@@ -12,29 +12,138 @@
 
 @layer base {
     :root {
-        --background: #ffffff;
-        --foreground: #09090b;
+        /* Light Palette — Clean Architectural Daylight */
+        --bg-main: #F6F7FB;
+        --bg-secondary: #EEF1F8;
+        --bg-elevated: #FFFFFF;
+        --surface-primary: #FFFFFF;
+        --surface-secondary: #F1F4FA;
+        --surface-elevated: #FFFFFF;
+
+        --accent-primary: #695CE7;
+        --accent-secondary: #438EBA;
+        --accent-cyan: #0891B2;
+        --accent-blue: #4F7DF3;
+
+        --text-primary: #1D2433;
+        --text-secondary: #606B80;
+        --text-muted: #8993A6;
+
+        --border-subtle: #E3E7EF;
+        --border-hover: rgba(105, 92, 231, 0.42);
+
+        --glass-bg: rgba(255, 255, 255, 0.74);
+        --glass-bg-elevated: rgba(255, 255, 255, 0.88);
+        --glass-border: rgba(227, 231, 239, 0.92);
+        --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        --glass-shadow: 0 10px 28px -10px rgba(29, 36, 51, 0.08), 0 4px 12px -4px rgba(105, 92, 231, 0.06);
+        --glass-shadow-hover: 0 18px 40px -12px rgba(29, 36, 51, 0.14), 0 6px 18px -4px rgba(105, 92, 231, 0.15);
+
+        /* Shadcn / Tailwind v4 semantic bridge */
+        --background: #F6F7FB;
+        --foreground: #1D2433;
+        --card: #FFFFFF;
+        --card-foreground: #1D2433;
+        --popover: #FFFFFF;
+        --popover-foreground: #1D2433;
+        --primary: #695CE7;
+        --primary-foreground: #FFFFFF;
+        --secondary: #EEF1F8;
+        --secondary-foreground: #1D2433;
+        --muted: #EEF1F8;
+        --muted-foreground: #606B80;
+        --accent: #EEF1F8;
+        --accent-foreground: #1D2433;
+        --destructive: #E11D48;
+        --border: #E3E7EF;
+        --input: #E3E7EF;
+        --ring: #695CE7;
+        --radius: 0.75rem;
+        --sidebar: #FFFFFF;
+        --sidebar-foreground: #1D2433;
+        --sidebar-primary: #695CE7;
+        --sidebar-primary-foreground: #FFFFFF;
+        --sidebar-accent: #EEF1F8;
+        --sidebar-accent-foreground: #1D2433;
+        --sidebar-border: #E3E7EF;
+        --sidebar-ring: #695CE7;
     }
 
     .dark {
-        --background: #09090b;
-        --foreground: #fafafa;
+        /* Dark Palette — Midnight Intelligence + Aurora Glass */
+        --bg-main: #0B1020;
+        --bg-secondary: #10182A;
+        --bg-elevated: #151D32;
+        --surface-primary: #151D32;
+        --surface-secondary: #1A2540;
+        --surface-elevated: #202B45;
+
+        --accent-primary: #8B7CFF;
+        --accent-secondary: #A78BFA;
+        --accent-cyan: #42D6E8;
+        --accent-blue: #648CFF;
+
+        --text-primary: #F4F5FF;
+        --text-secondary: #B6BED0;
+        --text-muted: #8490A8;
+
+        --border-subtle: rgba(255, 255, 255, 0.08);
+        --border-hover: rgba(139, 124, 255, 0.42);
+
+        --glass-bg: rgba(21, 29, 50, 0.68);
+        --glass-bg-elevated: rgba(26, 37, 64, 0.80);
+        --glass-border: rgba(255, 255, 255, 0.10);
+        --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 0 24px rgba(139, 124, 255, 0.05);
+        --glass-shadow: 0 12px 32px -8px rgba(3, 7, 18, 0.58), 0 0 1px 0 rgba(139, 124, 255, 0.22);
+        --glass-shadow-hover: 0 20px 46px -10px rgba(3, 7, 18, 0.72), 0 0 26px -4px rgba(139, 124, 255, 0.24), 0 0 18px -6px rgba(66, 214, 232, 0.18);
+
+        --background: #0B1020;
+        --foreground: #F4F5FF;
+        --card: #151D32;
+        --card-foreground: #F4F5FF;
+        --popover: #1A2540;
+        --popover-foreground: #F4F5FF;
+        --primary: #8B7CFF;
+        --primary-foreground: #0B1020;
+        --secondary: #1A2540;
+        --secondary-foreground: #F4F5FF;
+        --muted: #1A2540;
+        --muted-foreground: #B6BED0;
+        --accent: #202B45;
+        --accent-foreground: #F4F5FF;
+        --destructive: #FB7185;
+        --border: rgba(255, 255, 255, 0.08);
+        --input: rgba(255, 255, 255, 0.12);
+        --ring: #8B7CFF;
+        --sidebar: #10182A;
+        --sidebar-foreground: #F4F5FF;
+        --sidebar-primary: #8B7CFF;
+        --sidebar-primary-foreground: #0B1020;
+        --sidebar-accent: #1A2540;
+        --sidebar-accent-foreground: #F4F5FF;
+        --sidebar-border: rgba(255, 255, 255, 0.08);
+        --sidebar-ring: #8B7CFF;
+    }
+
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    html {
+        @apply font-sans;
+        scroll-behavior: smooth;
     }
 
     body {
-        @apply antialiased bg-background text-foreground;
-    }
-  * {
-    @apply border-border outline-ring/50;
-    }
-  html {
-    @apply font-sans;
+        background-color: var(--bg-main);
+        color: var(--text-primary);
+        @apply antialiased transition-colors duration-200;
     }
 }
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Geist Variable', 'Inter', system-ui, -apple-system, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -43,11 +152,6 @@
     --color-sidebar-primary: var(--sidebar-primary);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -69,77 +173,201 @@
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-xl: calc(var(--radius) * 1.35);
+    --radius-2xl: calc(var(--radius) * 1.75);
 }
 
-:root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+/* =========================================================
+   Aurora Glass Surfaces & Elevation Utilities
+   ========================================================= */
+
+.aurora-glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
 }
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+.aurora-glass-elevated {
+    background: var(--glass-bg-elevated);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+
+.aurora-glass-interactive {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 220ms ease;
+}
+
+.aurora-glass-interactive:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-hover);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-hover);
+}
+
+.aurora-surface-readable {
+    background: var(--surface-primary);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--glass-shadow);
+}
+
+.aurora-gradient-bg {
+    background-image:
+        radial-gradient(60% 50% at 18% 12%, rgba(139, 124, 255, 0.16) 0%, transparent 70%),
+        radial-gradient(45% 45% at 85% 18%, rgba(66, 214, 232, 0.12) 0%, transparent 70%),
+        radial-gradient(50% 45% at 55% 85%, rgba(100, 140, 255, 0.10) 0%, transparent 70%);
+}
+
+.aurora-gradient-text {
+    background: linear-gradient(120deg, var(--accent-primary), var(--accent-blue), var(--accent-cyan));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.btn-floating {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 180ms ease,
+                border-color 180ms ease,
+                background-color 180ms ease;
+}
+
+.btn-floating:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.btn-floating:active:not(:disabled) {
+    transform: translateY(0.5px) scale(0.99);
+}
+
+@keyframes aurora-drift {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(12px, -8px, 0) scale(1.03); }
+}
+
+.animate-aurora-slow {
+    animation: aurora-drift 14s ease-in-out infinite;
+}
+
+/* =========================================================
+   Stage 3: Three Complementary Motion Foundations
+   ========================================================= */
+
+/* Style 1 — Subtle & Cinematic */
+@keyframes cinematic-enter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+.motion-cinematic-enter {
+    animation: cinematic-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Style 2 — Minimal & Professional */
+.motion-minimal-row {
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.motion-minimal-row:hover {
+    border-color: var(--border-hover);
+}
+
+/* Style 3 — Futuristic & Dynamic */
+@keyframes ai-pulse-glow {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(139, 124, 255, 0.28), 0 0 14px -4px rgba(66, 214, 232, 0.2);
+    }
+    50% {
+        box-shadow: 0 0 0 4px rgba(139, 124, 255, 0.14), 0 0 22px -2px rgba(66, 214, 232, 0.35);
+    }
+}
+
+.motion-ai-pulse {
+    animation: ai-pulse-glow 2.2s ease-in-out infinite;
+}
+
+/* =========================================================
+   Theme-Aware Controls, Scrollbars & Third-Party Surfaces
+   ========================================================= */
+
+.aurora-input {
+    background-color: var(--surface-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.aurora-input::placeholder {
+    color: var(--text-muted);
+}
+
+.aurora-input:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 22%, transparent);
+}
+
+/* Recharts tooltip glass override */
+.recharts-default-tooltip {
+    background: var(--glass-bg-elevated) !important;
+    backdrop-filter: blur(16px) !important;
+    border: 1px solid var(--glass-border) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--glass-shadow) !important;
+    color: var(--text-primary) !important;
+}
+
+.recharts-tooltip-label {
+    color: var(--text-primary) !important;
+    font-weight: 600 !important;
+}
+
+/* Subtle theme-aware scrollbars */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-subtle) transparent;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-muted) 30%, transparent);
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+    .aurora-glass-interactive,
+    .btn-floating,
+    .animate-aurora-slow,
+    .motion-cinematic-enter,
+    .motion-minimal-row,
+    .motion-ai-pulse {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
 }

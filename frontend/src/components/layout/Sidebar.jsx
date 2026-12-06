@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
     LayoutDashboard, MessageSquare, FileText, FolderOpen,
-    Search, History, Sparkles, Settings, Menu, X, Circle, LogOut
+    Search, History, Sparkles, Settings, Menu, X, LogOut
 } from 'lucide-react'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
+import StatusBadge from '../ui/StatusBadge'
 
 const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -47,22 +48,22 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
     }
 
     const content = (
-        <aside className={`${isCollapsed ? 'w-20' : 'w-64'} bg-white dark:bg-zinc-950 border-r border-slate-200 dark:border-zinc-800 transition-all duration-300 flex flex-col h-full`}>
-            <div className="p-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between h-16">
+        <aside className={`${isCollapsed ? 'w-20' : 'w-64'} aurora-glass border-y-0 border-l-0 rounded-none transition-all duration-300 flex flex-col h-full`}>
+            <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between h-16">
                 <Link
                     to="/"
                     onClick={onCloseMobile}
                     title="Go to Homepage"
-                    className="font-bold text-base tracking-tight flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer min-w-0"
+                    className="font-bold text-base tracking-tight flex items-center gap-2.5 hover:opacity-85 transition-opacity cursor-pointer min-w-0"
                 >
-                    <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#695CE7] via-[#648CFF] to-[#42D6E8] flex items-center justify-center text-white shadow-[0_4px_16px_-2px_rgba(139,124,255,0.5)] shrink-0">
                         <Sparkles size={15} />
                     </div>
                     {!isCollapsed && <span className="truncate">RAG Assistant</span>}
                 </Link>
                 <button
                     onClick={() => (mobileOpen && onCloseMobile ? onCloseMobile() : setIsCollapsed(!isCollapsed))}
-                    className="text-slate-500 hover:text-slate-900 dark:hover:text-white p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900 shrink-0"
+                    className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-2 rounded-lg hover:bg-[var(--surface-secondary)]/80 transition-colors shrink-0 cursor-pointer"
                     aria-label="Toggle sidebar"
                 >
                     {mobileOpen ? <X size={18} /> : isCollapsed ? <Menu size={18} /> : <X size={18} />}
@@ -81,55 +82,59 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
                             key={item.path}
                             to={item.path}
                             onClick={onCloseMobile}
-                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive
-                                ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400'
-                                : 'text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100'
+                            className={`motion-minimal-row flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium border ${
+                                isActive
+                                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] border-[var(--accent-primary)]/30 shadow-[0_0_20px_-6px_rgba(139,124,255,0.45)]'
+                                    : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]/70 hover:text-[var(--text-primary)]'
                             } ${isCollapsed ? 'justify-center' : ''}`}
                             title={isCollapsed ? item.label : undefined}
                         >
-                            <Icon size={19} className="shrink-0" />
+                            <Icon size={18} className="shrink-0" />
                             {!isCollapsed && <span>{item.label}</span>}
                         </Link>
                     )
                 })}
             </nav>
 
-            <div className="p-3 border-t border-slate-200 dark:border-zinc-800 space-y-2">
-                <div className={`flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-900 ${isCollapsed ? 'justify-center' : ''}`}>
-                    <Circle
-                        size={9}
-                        className={`shrink-0 ${ollamaStatus === 'ok'
-                            ? 'fill-emerald-500 text-emerald-500'
-                            : ollamaStatus === 'error'
-                                ? 'fill-red-500 text-red-500'
-                                : 'fill-amber-500 text-amber-500 animate-pulse'
-                        }`}
-                    />
-                    {!isCollapsed && (
-                        <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
+            <div className="p-3 border-t border-[var(--border-subtle)] space-y-2">
+                {user && !isCollapsed && (
+                    <div className="px-3 py-2 rounded-xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
+                        <p className="text-xs font-semibold truncate text-[var(--text-primary)]">{user.full_name}</p>
+                        <p className="text-[11px] truncate text-[var(--text-muted)]">{user.email}</p>
+                    </div>
+                )}
+
+                <div className={`flex items-center px-2 py-1 ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+                    {isCollapsed ? (
+                        <span
+                            className={`w-2.5 h-2.5 rounded-full ${
+                                ollamaStatus === 'ok'
+                                    ? 'bg-emerald-500'
+                                    : ollamaStatus === 'error'
+                                        ? 'bg-rose-500'
+                                        : 'bg-amber-400 animate-pulse'
+                            }`}
+                            title={`Ollama: ${ollamaStatus}`}
+                        />
+                    ) : (
+                        <StatusBadge
+                            tone={ollamaStatus === 'ok' ? 'ok' : ollamaStatus === 'error' ? 'error' : 'warning'}
+                            pulse={ollamaStatus === 'checking'}
+                            className="w-full justify-center py-1.5"
+                        >
                             Ollama: {ollamaStatus === 'ok' ? 'Connected' : ollamaStatus === 'error' ? 'Offline' : 'Checking...'}
-                        </span>
+                        </StatusBadge>
                     )}
                 </div>
 
-                {user && (
-                    <div className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 ${isCollapsed ? 'justify-center' : ''}`}>
-                        {!isCollapsed && (
-                            <div className="min-w-0">
-                                <p className="text-xs font-medium truncate text-slate-800 dark:text-zinc-200">{user.full_name}</p>
-                                <p className="text-[11px] truncate text-slate-400">{user.email}</p>
-                            </div>
-                        )}
-                        <button
-                            onClick={handleLogout}
-                            className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors shrink-0"
-                            title="Log out"
-                            aria-label="Log out"
-                        >
-                            <LogOut size={16} />
-                        </button>
-                    </div>
-                )}
+                <button
+                    onClick={handleLogout}
+                    title="Log out"
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer ${isCollapsed ? 'justify-center' : ''}`}
+                >
+                    <LogOut size={16} className="shrink-0" />
+                    {!isCollapsed && <span>Log out</span>}
+                </button>
             </div>
         </aside>
     )
@@ -137,10 +142,9 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
     return (
         <>
             <div className="hidden md:block h-screen sticky top-0 shrink-0">{content}</div>
-
             {mobileOpen && (
                 <div className="fixed inset-0 z-50 md:hidden flex">
-                    <div className="fixed inset-0 bg-black/50" onClick={onCloseMobile} />
+                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onCloseMobile} />
                     <div className="relative z-10 h-full">{content}</div>
                 </div>
             )}

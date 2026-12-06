@@ -1,14 +1,14 @@
 export default function EmptyState({ icon: Icon, title, description, action }) {
     return (
-        <div className="text-center py-14 px-6 bg-white dark:bg-zinc-950 rounded-2xl border border-slate-200 dark:border-zinc-800">
+        <div className="aurora-glass text-center py-14 px-6 rounded-2xl">
             {Icon && (
-                <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center text-indigo-500">
+                <div className="w-12 h-12 mx-auto mb-3.5 rounded-2xl bg-[var(--accent-primary)]/12 border border-[var(--accent-primary)]/25 flex items-center justify-center text-[var(--accent-primary)] shadow-[0_0_24px_-6px_rgba(139,124,255,0.45)]">
                     <Icon size={22} />
                 </div>
             )}
-            <h3 className="text-base font-semibold text-slate-900 dark:text-zinc-100">{title}</h3>
+            <h3 className="text-base font-semibold text-[var(--text-primary)]">{title}</h3>
             {description && (
-                <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1 max-w-md mx-auto">{description}</p>
+                <p className="text-sm text-[var(--text-secondary)] mt-1 max-w-md mx-auto">{description}</p>
             )}
             {action && <div className="mt-5">{action}</div>}
         </div>

@@ -76,9 +76,9 @@ export default function PDFViewer({ fileUrl, pageNumber, onPageChange, highlight
     }, [fileUrl])
 
     return (
-        <div className="flex flex-col h-full bg-zinc-100 dark:bg-zinc-900 rounded-lg overflow-hidden border border-slate-200 dark:border-zinc-800">
+        <div className="flex flex-col h-full bg-[var(--bg-secondary)] rounded-xl overflow-hidden border border-[var(--border-subtle)]">
             {/* Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 aurora-glass border-b border-[var(--border-subtle)]">
                 <div className="flex items-center gap-2">
                     <button
                         onClick={() => onPageChange(Math.max(1, pageNumber - 1))}

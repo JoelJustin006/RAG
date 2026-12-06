@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Sparkles, ArrowRight, Lock, Mail, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import GlassCard from '../components/ui/GlassCard'
+import ThemeSwitcher from '../components/ui/ThemeSwitcher'
+import { Button } from '../components/ui/button'
 
 export default function Login() {
     const navigate = useNavigate()
@@ -49,112 +52,101 @@ export default function Login() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col justify-center items-center px-4 py-10">
-            <Link
-                to="/"
-                className="flex items-center gap-2.5 font-bold text-xl tracking-tight mb-8 hover:opacity-80 transition-opacity cursor-pointer"
-            >
-                <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
-                    <Sparkles size={18} />
-                </div>
-                RAG Assistant
-            </Link>
+        <div className="relative min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col justify-center items-center px-4 py-10 overflow-hidden">
+            <div className="pointer-events-none fixed inset-0 aurora-gradient-bg animate-aurora-slow" />
 
-            <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-8 shadow-sm space-y-6">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
-                    <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
-                        Sign in to your local AI knowledge workspace.
-                    </p>
-                </div>
+            <div className="fixed top-5 right-5 z-20">
+                <ThemeSwitcher compact />
+            </div>
 
-                {error && (
-                    <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
-                        <AlertCircle size={15} className="shrink-0" />
-                        <span>{error}</span>
+            <div className="relative z-10 w-full max-w-md flex flex-col items-center motion-cinematic-enter">
+                <Link
+                    to="/"
+                    className="flex items-center gap-2.5 font-bold text-xl tracking-tight mb-7 hover:opacity-85 transition-opacity cursor-pointer"
+                >
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#695CE7] via-[#648CFF] to-[#42D6E8] flex items-center justify-center text-white shadow-[0_4px_18px_-2px_rgba(139,124,255,0.5)]">
+                        <Sparkles size={18} />
                     </div>
-                )}
+                    RAG Assistant
+                </Link>
 
-                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <GlassCard variant="elevated" className="w-full p-8 space-y-6">
                     <div>
-                        <label htmlFor="login-email" className="block text-xs font-medium text-slate-500 dark:text-zinc-400 mb-1.5">
-                            Email address
-                        </label>
-                        <div className="relative">
-                            <Mail size={16} className="absolute left-3 top-2.5 text-slate-400" />
-                            <input
-                                id="login-email"
-                                type="email"
-                                autoComplete="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                placeholder="you@example.com"
-                                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            />
-                        </div>
+                        <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
+                        <p className="text-sm text-[var(--text-secondary)] mt-1">
+                            Sign in to your local AI knowledge workspace.
+                        </p>
                     </div>
 
-                    <div>
-                        <label htmlFor="login-password" className="block text-xs font-medium text-slate-500 dark:text-zinc-400 mb-1.5">
-                            Password
-                        </label>
-                        <div className="relative">
-                            <Lock size={16} className="absolute left-3 top-2.5 text-slate-400" />
-                            <input
-                                id="login-password"
-                                type={showPassword ? 'text' : 'password'}
-                                autoComplete="current-password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                placeholder="••••••••"
-                                className="w-full pl-9 pr-10 py-2 text-sm bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300 p-0.5"
-                                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            >
-                                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                            </button>
+                    {error && (
+                        <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-300 flex items-center gap-2">
+                            <AlertCircle size={15} className="shrink-0" /> {error}
                         </div>
-                    </div>
+                    )}
 
-                    <div className="flex items-center justify-between">
-                        <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400 cursor-pointer select-none">
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <div>
+                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Email Address</label>
+                            <div className="relative">
+                                <Mail size={16} className="absolute left-3 top-2.5 text-[var(--text-muted)]" />
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="you@example.com"
+                                    autoComplete="email"
+                                    className="aurora-input w-full pl-9 pr-3 py-2 text-sm rounded-xl"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Password</label>
+                            <div className="relative">
+                                <Lock size={16} className="absolute left-3 top-2.5 text-[var(--text-muted)]" />
+                                <input
+                                    type={showPassword ? 'text' : 'password'}
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="••••••••"
+                                    autoComplete="current-password"
+                                    className="aurora-input w-full pl-9 pr-10 py-2 text-sm rounded-xl"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="absolute right-2.5 top-2 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                >
+                                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </button>
+                            </div>
+                        </div>
+
+                        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
                             <input
                                 type="checkbox"
                                 checked={rememberMe}
                                 onChange={(e) => setRememberMe(e.target.checked)}
-                                className="rounded border-slate-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500"
+                                className="rounded border-[var(--border-subtle)] accent-[var(--accent-primary)]"
                             />
-                            Remember me
+                            Remember me for 7 days
                         </label>
-                    </div>
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-medium rounded-xl transition-colors flex items-center justify-center gap-2"
-                    >
-                        {loading ? (
-                            <>
-                                <Loader2 size={16} className="animate-spin" /> Signing in...
-                            </>
-                        ) : (
-                            <>
-                                Log in <ArrowRight size={16} />
-                            </>
-                        )}
-                    </button>
-                </form>
+                        <Button type="submit" variant="aurora" size="lg" disabled={loading} className="w-full">
+                            {loading ? <Loader2 size={16} className="animate-spin" /> : null}
+                            {loading ? 'Signing in...' : 'Sign in'}
+                            {!loading && <ArrowRight size={16} />}
+                        </Button>
+                    </form>
 
-                <p className="text-xs text-center text-slate-500 dark:text-zinc-400">
-                    Don&apos;t have an account?{' '}
-                    <Link to="/register" className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline">
-                        Sign up
-                    </Link>
-                </p>
+                    <p className="text-xs text-center text-[var(--text-secondary)]">
+                        New to RAG Assistant?{' '}
+                        <Link to="/register" className="text-[var(--accent-primary)] font-semibold hover:underline">
+                            Create an account
+                        </Link>
+                    </p>
+                </GlassCard>
             </div>
         </div>
     )

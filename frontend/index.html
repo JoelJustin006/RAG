@@ -10,11 +10,13 @@
         try {
           var mode = localStorage.getItem('rag_theme') || 'system';
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (mode === 'dark' || (mode === 'system' && prefersDark)) {
+          var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+          if (isDark) {
             document.documentElement.classList.add('dark');
           } else {
             document.documentElement.classList.remove('dark');
           }
+          document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
         } catch (e) {}
       })();
     </script>
