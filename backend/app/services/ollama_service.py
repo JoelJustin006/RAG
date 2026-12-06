@@ -1,0 +1,183 @@
+import os
+import logging
+import requests
+from requests.exceptions import ConnectionError, Timeout, RequestException, HTTPError
+
+logger = logging.getLogger(__name__)
+
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+OLLAMA_CONNECT_TIMEOUT = int(os.getenv("OLLAMA_CONNECT_TIMEOUT", "10"))
+OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "10m")
+OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_MAX_TOKENS", "512"))
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "4096"))
+OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))
+
+_validated_models = set()
+
+class OllamaError(Exception):
+    pass
+
+class OllamaUnavailableError(OllamaError):
+    pass
+
+class ModelNotFoundError(OllamaError):
+    pass
+
+def _get_base_url():
+    try:
+        from flask import has_app_context, request
+        if has_app_context():
+            from ..models.settings import AppSettings
+            owner_id = request.headers.get("X-User-Id", "default") if request else "default"
+            row = AppSettings.query.filter_by(owner_id=owner_id).first()
+            if row and row.ollama_url:
+                return row.ollama_url.rstrip("/")
+    except Exception:
+        pass
+    return OLLAMA_BASE_URL.rstrip("/")
+
+
+def check_status():
+    try:
+        res = requests.get(f"{_get_base_url()}/api/tags", timeout=5)
+        res.raise_for_status()
+        return True
+    except (ConnectionError, Timeout):
+        return False
+    except Exception:
+        return False
+
+def list_models():
+    try:
+        res = requests.get(f"{_get_base_url()}/api/tags", timeout=10)
+        res.raise_for_status()
+        return res.json().get("models", [])
+    except (ConnectionError, Timeout):
+        raise OllamaUnavailableError("Ollama is not running on the configured URL.")
+    except Exception as e:
+        raise OllamaError(f"Failed to fetch models: {str(e)}")
+
+def validate_model(model_name):
+    base_url = _get_base_url()
+    cache_key = (base_url, model_name)
+    if cache_key in _validated_models:
+        return True
+    try:
+        res = requests.post(f"{base_url}/api/show", json={"name": model_name}, timeout=5)
+        if res.status_code == 200:
+            _validated_models.add(cache_key)
+            return True
+        return False
+    except (ConnectionError, Timeout):
+        raise OllamaUnavailableError("Cannot reach Ollama to validate model.")
+
+def generate_embedding(text, model="nomic-embed-text"):
+    if not validate_model(model):
+        raise ModelNotFoundError(f"Embedding model '{model}' is not available locally.")
+
+    base_url = _get_base_url()
+    try:
+        res = requests.post(
+            f"{base_url}/api/embed",
+            json={
+                "model": model,
+                "input": text,
+                "keep_alive": OLLAMA_KEEP_ALIVE,
+                "options": {"num_gpu": 0},
+            },
+            timeout=(OLLAMA_CONNECT_TIMEOUT, OLLAMA_TIMEOUT),
+        )
+        if res.status_code == 404:
+            _validated_models.discard((base_url, model))
+            raise ModelNotFoundError(f"Embedding model '{model}' is not available locally.")
+        res.raise_for_status()
+        return res.json()["embeddings"][0]
+    except (ModelNotFoundError, OllamaUnavailableError):
+        raise
+    except ConnectionError:
+        raise OllamaUnavailableError("Ollama is unavailable. Please ensure Ollama is running.")
+    except Timeout:
+        raise OllamaError("Embedding generation timed out.")
+    except RequestException as e:
+        raise OllamaError(f"Embedding generation failed: {str(e)}")
+
+def generate_embeddings_batch(texts, model="nomic-embed-text"):
+    """Generates embeddings for a list of texts in a single API call."""
+    if not validate_model(model):
+        raise ModelNotFoundError(f"Embedding model '{model}' is not available locally.")
+
+    base_url = _get_base_url()
+    try:
+        res = requests.post(
+            f"{base_url}/api/embed",
+            json={
+                "model": model,
+                "input": texts,
+                "keep_alive": OLLAMA_KEEP_ALIVE,
+                "options": {"num_gpu": 0},
+            },
+            timeout=(OLLAMA_CONNECT_TIMEOUT, OLLAMA_TIMEOUT),
+        )
+        if res.status_code == 404:
+            _validated_models.discard((base_url, model))
+            raise ModelNotFoundError(f"Embedding model '{model}' is not available locally.")
+        res.raise_for_status()
+        return res.json()["embeddings"]
+    except (ModelNotFoundError, OllamaUnavailableError):
+        raise
+    except ConnectionError:
+        raise OllamaUnavailableError("Ollama is unavailable. Please ensure Ollama is running.")
+    except Timeout:
+        raise OllamaError("Batch embedding generation timed out.")
+    except RequestException as e:
+        raise OllamaError(f"Batch embedding generation failed: {str(e)}")
+
+def generate_chat(messages, model="qwen3:4b", stream=False, options=None, response_format=None):
+    if not validate_model(model):
+        raise ModelNotFoundError(f"LLM '{model}' is not available locally.")
+
+    merged_options = {
+        "num_predict": OLLAMA_MAX_TOKENS,
+        "num_ctx": OLLAMA_NUM_CTX,
+        "temperature": OLLAMA_TEMPERATURE,
+    }
+    if options:
+        merged_options.update(options)
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": stream,
+        "keep_alive": OLLAMA_KEEP_ALIVE,
+        "options": merged_options,
+    }
+    if response_format:
+        payload["format"] = response_format
+
+    base_url = _get_base_url()
+    try:
+        res = requests.post(
+            f"{base_url}/api/chat",
+            json=payload,
+            stream=stream,
+            timeout=(OLLAMA_CONNECT_TIMEOUT, OLLAMA_TIMEOUT),
+        )
+        if res.status_code == 404:
+            _validated_models.discard((base_url, model))
+            res.close()
+            raise ModelNotFoundError(f"LLM '{model}' is not available locally.")
+        res.raise_for_status()
+        if not stream:
+            return res.json()
+        return res
+    except (ModelNotFoundError, OllamaUnavailableError):
+        raise
+    except ConnectionError:
+        raise OllamaUnavailableError("Ollama is unavailable. Please ensure Ollama is running.")
+    except Timeout:
+        raise OllamaError("Model generation timed out. The model may still be loading.")
+    except HTTPError as e:
+        raise OllamaError(f"Ollama returned an error: {str(e)}")
+    except RequestException as e:
+        raise OllamaError(f"Generation failed: {str(e)}")
