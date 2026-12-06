@@ -1,0 +1,17 @@
+# Python
+backend/venv/
+__pycache__/
+*.pyc
+backend/.flaskenv
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Env & secrets
+.env
+
+# Uploads (runtime artefacts)
+backend/uploads/
+
+# Do NOT add a pgdata/ here — DB lives outside the project
