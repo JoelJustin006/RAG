@@ -1,5 +1,7 @@
 from flask import Blueprint, request, jsonify, Response, stream_with_context
+from flask_jwt_extended import jwt_required
 from ..extensions import db, limiter
+from .auth import get_authenticated_owner_id
 from ..models.chat import Chat, Message, MessageSource
 from ..models.document import Document, DocumentChunk
 from ..models.collection import Collection, CollectionDocument
@@ -82,6 +84,7 @@ def _get_overview_chunks(document_id=None, collection_id=None, owner_id="default
 
 
 @chat_bp.post("/api/chat")
+@jwt_required()
 @limiter.limit("30 per minute")
 def chat_stream():
     data = request.get_json(silent=True) or {}
@@ -89,7 +92,7 @@ def chat_stream():
     chat_id = data.get("chat_id")
     document_id = data.get("document_id")
     collection_id = data.get("collection_id")
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
 
     if not query:
         return jsonify({"error": "Query is required"}), 400
@@ -316,16 +319,18 @@ def chat_stream():
 
 # ... Keep the rest of your routes (get_chats, get_chat_history, rename, delete, delete_all)
 @chat_bp.get("/api/chats")
+@jwt_required()
 def get_chats():
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
     chats = Chat.query.filter_by(owner_id=owner_id).order_by(Chat.created_at.desc()).all()
     return jsonify([{
         "id": c.id, "title": c.title, "created_at": c.created_at.isoformat()
     } for c in chats]), 200
 
 @chat_bp.get("/api/chats/<int:chat_id>")
+@jwt_required()
 def get_chat_history(chat_id):
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
     chat = Chat.query.filter_by(id=chat_id, owner_id=owner_id).first_or_404()
     return jsonify({
         "id": chat.id, "title": chat.title,
@@ -333,8 +338,9 @@ def get_chat_history(chat_id):
     }), 200
 
 @chat_bp.patch("/api/chats/<int:chat_id>")
+@jwt_required()
 def rename_chat(chat_id):
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
     chat = Chat.query.filter_by(id=chat_id, owner_id=owner_id).first_or_404()
     data = request.get_json(silent=True) or {}
     if data.get("title"):
@@ -343,16 +349,18 @@ def rename_chat(chat_id):
     return jsonify({"message": "Renamed"}), 200
 
 @chat_bp.delete("/api/chats/<int:chat_id>")
+@jwt_required()
 def delete_chat(chat_id):
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
     chat = Chat.query.filter_by(id=chat_id, owner_id=owner_id).first_or_404()
     db.session.delete(chat)
     db.session.commit()
     return jsonify({"message": "Chat deleted"}), 200
 
 @chat_bp.delete("/api/chats")
+@jwt_required()
 def delete_all_chats():
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
     Chat.query.filter_by(owner_id=owner_id).delete()
     db.session.commit()
     return jsonify({"message": "All chats deleted"}), 200

@@ -10,6 +10,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-change-me")
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY") or SECRET_KEY
     FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
     SQLALCHEMY_DATABASE_URI = os.getenv(

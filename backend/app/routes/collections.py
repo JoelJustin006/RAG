@@ -1,14 +1,16 @@
 from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required
 from sqlalchemy import func
 from ..extensions import db
 from ..models.collection import Collection, CollectionDocument
 from ..models.document import Document, DocumentChunk
+from .auth import get_authenticated_owner_id
 
 collections_bp = Blueprint('collections', __name__)
 
 
 def get_current_user_id():
-    return request.headers.get("X-User-Id", "default")
+    return get_authenticated_owner_id()
 
 
 def _collection_stats(collection_id):
@@ -50,6 +52,7 @@ def _collection_stats(collection_id):
 
 
 @collections_bp.get("/api/collections")
+@jwt_required()
 def list_collections():
     owner_id = get_current_user_id()
     cols = (
@@ -72,6 +75,7 @@ def list_collections():
 
 
 @collections_bp.post("/api/collections")
+@jwt_required()
 def create_collection():
     owner_id = get_current_user_id()
     data = request.get_json(silent=True) or {}
@@ -107,6 +111,7 @@ def create_collection():
 
 
 @collections_bp.get("/api/collections/<int:collection_id>")
+@jwt_required()
 def get_collection(collection_id):
     owner_id = get_current_user_id()
     col = Collection.query.filter_by(id=collection_id, owner_id=owner_id).first_or_404()
@@ -149,6 +154,7 @@ def get_collection(collection_id):
 
 
 @collections_bp.patch("/api/collections/<int:collection_id>")
+@jwt_required()
 def update_collection(collection_id):
     owner_id = get_current_user_id()
     col = Collection.query.filter_by(id=collection_id, owner_id=owner_id).first_or_404()
@@ -175,6 +181,7 @@ def update_collection(collection_id):
 
 
 @collections_bp.delete("/api/collections/<int:collection_id>")
+@jwt_required()
 def delete_collection(collection_id):
     owner_id = get_current_user_id()
     col = Collection.query.filter_by(id=collection_id, owner_id=owner_id).first_or_404()
@@ -184,6 +191,7 @@ def delete_collection(collection_id):
 
 
 @collections_bp.post("/api/collections/<int:collection_id>/documents")
+@jwt_required()
 def add_documents_to_collection(collection_id):
     owner_id = get_current_user_id()
     col = Collection.query.filter_by(id=collection_id, owner_id=owner_id).first_or_404()
@@ -213,6 +221,7 @@ def add_documents_to_collection(collection_id):
 
 
 @collections_bp.delete("/api/collections/<int:collection_id>/documents/<int:doc_id>")
+@jwt_required()
 def remove_document_from_collection(collection_id, doc_id):
     owner_id = get_current_user_id()
     col = Collection.query.filter_by(id=collection_id, owner_id=owner_id).first_or_404()

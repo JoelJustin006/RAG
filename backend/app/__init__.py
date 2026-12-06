@@ -1,7 +1,7 @@
 from flask import Flask, jsonify
 from flask_cors import CORS
 from .config import Config
-from .extensions import db, migrate, limiter
+from .extensions import db, migrate, limiter, jwt
 from .routes.health import health_bp
 from .routes.ollama import ollama_bp
 from .routes.documents import documents_bp
@@ -11,8 +11,10 @@ from .routes.search import search_bp
 from .routes.tools import tools_bp
 from .routes.settings import settings_bp
 from .routes.dashboard import dashboard_bp
+from .routes.auth import auth_bp
 from .models import collection as _collection_models  # noqa: F401
 from .models import settings as _settings_models  # noqa: F401
+from .models import user as _user_models  # noqa: F401
 
 def create_app(config_class=Config):
     app = Flask(__name__)
@@ -23,6 +25,28 @@ def create_app(config_class=Config):
     db.init_app(app)
     migrate.init_app(app, db)
     limiter.init_app(app)
+    jwt.init_app(app)
+
+    @jwt.token_in_blocklist_loader
+    def check_if_token_revoked(_jwt_header, jwt_payload):
+        jti = jwt_payload["jti"]
+        return _user_models.RevokedToken.query.filter_by(jti=jti).first() is not None
+
+    @jwt.expired_token_loader
+    def expired_token(_jwt_header, _jwt_payload):
+        return jsonify({"error": "Session expired. Please log in again."}), 401
+
+    @jwt.invalid_token_loader
+    def invalid_token(_err):
+        return jsonify({"error": "Invalid authentication token."}), 401
+
+    @jwt.unauthorized_loader
+    def missing_token(_err):
+        return jsonify({"error": "Authentication required."}), 401
+
+    @jwt.revoked_token_loader
+    def revoked_token(_jwt_header, _jwt_payload):
+        return jsonify({"error": "Session has been logged out."}), 401
 
     @app.after_request
     def add_security_headers(response):
@@ -40,6 +64,7 @@ def create_app(config_class=Config):
     app.register_blueprint(tools_bp)
     app.register_blueprint(settings_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(auth_bp)
 
     @app.errorhandler(404)
     def not_found(_):

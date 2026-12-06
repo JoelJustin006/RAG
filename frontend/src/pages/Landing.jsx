@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, ShieldCheck, FileText, Search, Sparkles, FolderOpen } from 'lucide-react'
+import { ArrowRight, ShieldCheck, FileText, Search, Sparkles, FolderOpen, LogOut } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 
 const FEATURES = [
     {
@@ -25,22 +26,49 @@ const FEATURES = [
 ]
 
 export default function Landing() {
+    const { isAuthenticated, user, logout } = useAuth()
+
     return (
         <div className="min-h-screen bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-50 flex flex-col">
             <header className="px-6 md:px-10 py-5 flex justify-between items-center max-w-7xl w-full mx-auto border-b border-slate-100 dark:border-zinc-900">
-                <div className="font-bold text-lg tracking-tight flex items-center gap-2.5">
+                <Link
+                    to="/"
+                    className="font-bold text-lg tracking-tight flex items-center gap-2.5 hover:opacity-80 transition-opacity cursor-pointer"
+                >
                     <div className="w-8 h-8 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-sm">
                         <Sparkles size={16} />
                     </div>
                     RAG Assistant
-                </div>
+                </Link>
                 <div className="flex items-center gap-3">
-                    <Link to="/login" className="text-sm font-medium text-slate-600 dark:text-zinc-300 hover:text-indigo-600 px-3 py-2">
-                        Log in
-                    </Link>
-                    <Link to="/register" className="text-sm font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2 rounded-xl hover:bg-slate-800 dark:hover:bg-zinc-200 transition-colors">
-                        Sign up
-                    </Link>
+                    {isAuthenticated ? (
+                        <>
+                            <span className="hidden sm:inline text-xs text-slate-500 dark:text-zinc-400">
+                                {user?.full_name}
+                            </span>
+                            <Link
+                                to="/dashboard"
+                                className="text-sm font-medium bg-indigo-600 text-white px-4 py-2 rounded-xl hover:bg-indigo-700 transition-colors"
+                            >
+                                Dashboard
+                            </Link>
+                            <button
+                                onClick={logout}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-zinc-300 hover:text-red-500 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-900 transition-colors"
+                            >
+                                <LogOut size={15} /> Log out
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <Link to="/login" className="text-sm font-medium text-slate-600 dark:text-zinc-300 hover:text-indigo-600 px-3 py-2">
+                                Log in
+                            </Link>
+                            <Link to="/register" className="text-sm font-medium bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2 rounded-xl hover:bg-slate-800 dark:hover:bg-zinc-200 transition-colors">
+                                Sign up
+                            </Link>
+                        </>
+                    )}
                 </div>
             </header>
 
@@ -59,11 +87,17 @@ export default function Landing() {
                         Upload PDFs, notes, and documents. Ask questions, search semantically, organize collections, and study with your own locally-hosted AI workspace.
                     </p>
                     <div className="flex flex-wrap justify-center gap-3">
-                        <Link to="/dashboard" className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-sm">
-                            Open Workspace <ArrowRight size={18} />
+                        <Link
+                            to={isAuthenticated ? '/dashboard' : '/login'}
+                            className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-sm"
+                        >
+                            {isAuthenticated ? 'Go to Dashboard' : 'Get Started'} <ArrowRight size={18} />
                         </Link>
-                        <Link to="/chat" className="inline-flex items-center gap-2 bg-slate-100 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 px-6 py-3 rounded-xl font-medium hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors">
-                            Start AI Chat
+                        <Link
+                            to={isAuthenticated ? '/chat' : '/register'}
+                            className="inline-flex items-center gap-2 bg-slate-100 dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 px-6 py-3 rounded-xl font-medium hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                            {isAuthenticated ? 'Open AI Chat' : 'Create Account'}
                         </Link>
                     </div>
                 </div>

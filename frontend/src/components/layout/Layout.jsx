@@ -1,21 +1,23 @@
 import { Outlet, Link } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import { Moon, Sun, Menu, Settings as SettingsIcon } from 'lucide-react'
-import { useState } from 'react'
-import { applyTheme, getSavedTheme } from '../../lib/theme'
+import { useState, useEffect } from 'react'
+import { applyTheme, isDarkActive } from '../../lib/theme'
 
 export default function Layout() {
     const [mobileOpen, setMobileOpen] = useState(false)
-    const [isDark, setIsDark] = useState(() => {
-        const saved = getSavedTheme()
-        if (saved === 'dark') return true
-        if (saved === 'light') return false
-        return document.documentElement.classList.contains('dark')
-    })
+    const [isDark, setIsDark] = useState(() => isDarkActive())
+
+    useEffect(() => {
+        const onThemeChange = (e) => {
+            setIsDark(Boolean(e.detail?.isDark))
+        }
+        window.addEventListener('rag-theme-change', onThemeChange)
+        return () => window.removeEventListener('rag-theme-change', onThemeChange)
+    }, [])
 
     const toggleTheme = () => {
         const next = isDark ? 'light' : 'dark'
-        setIsDark(!isDark)
         applyTheme(next)
     }
 

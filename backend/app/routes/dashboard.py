@@ -1,4 +1,5 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify
+from flask_jwt_extended import jwt_required
 from sqlalchemy import text, func
 from ..extensions import db
 from ..models.document import Document, DocumentChunk
@@ -6,6 +7,7 @@ from ..models.chat import Chat, Message
 from ..models.collection import Collection, CollectionDocument
 from ..models.settings import AppSettings
 from ..services import ollama_service
+from .auth import get_authenticated_owner_id
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -13,8 +15,9 @@ PROCESSING_STATUSES = ("Uploaded", "Extracting", "Chunking", "Embedding")
 
 
 @dashboard_bp.get("/api/dashboard/summary")
+@jwt_required()
 def dashboard_summary():
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
 
     # 1. System Health
     pg_ok = False

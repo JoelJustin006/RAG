@@ -3,6 +3,7 @@ import { Document, Page, pdfjs } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Search, X } from 'lucide-react'
+import { getAuthToken } from '../services/api'
 
 // Use a CDN worker to avoid Vite bundling issues with react-pdf
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`
@@ -66,6 +67,13 @@ export default function PDFViewer({ fileUrl, pageNumber, onPageChange, highlight
             setPageInput(String(pageNumber))
         }
     }
+
+    const fileConfig = useMemo(() => {
+        const token = getAuthToken()
+        return token
+            ? { url: fileUrl, httpHeaders: { Authorization: `Bearer ${token}` } }
+            : fileUrl
+    }, [fileUrl])
 
     return (
         <div className="flex flex-col h-full bg-zinc-100 dark:bg-zinc-900 rounded-lg overflow-hidden border border-slate-200 dark:border-zinc-800">
@@ -150,7 +158,7 @@ export default function PDFViewer({ fileUrl, pageNumber, onPageChange, highlight
                     <div className="text-red-500 text-sm self-center">{loadError}</div>
                 ) : (
                     <Document
-                        file={fileUrl}
+                        file={fileConfig}
                         onLoadSuccess={onDocumentLoadSuccess}
                         onLoadError={(err) => setLoadError(err?.message || 'Failed to load PDF')}
                         className="shadow-lg"

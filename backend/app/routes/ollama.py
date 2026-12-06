@@ -1,9 +1,11 @@
 from flask import Blueprint, jsonify, request
+from flask_jwt_extended import jwt_required
 from ..services import ollama_service
 
 ollama_bp = Blueprint("ollama", __name__)
 
 @ollama_bp.get("/api/ollama/status")
+@jwt_required()
 def get_status():
     is_running = ollama_service.check_status()
     return jsonify({
@@ -13,6 +15,7 @@ def get_status():
     }), 200 if is_running else 503
 
 @ollama_bp.get("/api/ollama/models")
+@jwt_required()
 def get_models():
     try:
         models = ollama_service.list_models()
@@ -23,6 +26,7 @@ def get_models():
         return jsonify({"status": "error", "detail": str(e)}), 500
 
 @ollama_bp.post("/api/ollama/validate")
+@jwt_required()
 def validate():
     data = request.get_json()
     model_name = data.get("model")

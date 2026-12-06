@@ -1,16 +1,18 @@
 import os
 import uuid
 from flask import Blueprint, request, jsonify, current_app, send_file
+from flask_jwt_extended import jwt_required
 from sqlalchemy import func
 from ..extensions import db
 from ..models.document import Document, DocumentChunk
 from ..services.document_processor import process_document_async
+from .auth import get_authenticated_owner_id
 
 documents_bp = Blueprint('documents', __name__)
 ALLOWED_EXTENSIONS = {'pdf', 'docx', 'txt', 'md'}
 
 def _get_owner_id():
-    return request.headers.get("X-User-Id", "default")
+    return get_authenticated_owner_id()
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -36,6 +38,7 @@ def _is_safe_upload_path(file_path):
     return target == upload_root or target.startswith(upload_root + os.sep)
 
 @documents_bp.post("/api/documents/upload")
+@jwt_required()
 def upload_document():
     if 'file' not in request.files:
         return jsonify({"error": "No file part"}), 400
@@ -78,6 +81,7 @@ def upload_document():
     return jsonify({"error": "File type not allowed"}), 400
 
 @documents_bp.get("/api/documents")
+@jwt_required()
 def get_documents():
     owner_id = _get_owner_id()
     docs = Document.query.filter_by(owner_id=owner_id).order_by(Document.created_at.desc()).all()
@@ -103,6 +107,7 @@ def get_documents():
     return jsonify(result), 200
 
 @documents_bp.get("/api/documents/<int:doc_id>")
+@jwt_required()
 def get_document(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
     chunk_count = DocumentChunk.query.filter_by(document_id=doc.id).count()
@@ -118,6 +123,7 @@ def get_document(doc_id):
     }), 200
 
 @documents_bp.get("/api/documents/<int:doc_id>/file")
+@jwt_required()
 def get_document_file(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
     if not _is_safe_upload_path(doc.storage_path) or not os.path.exists(doc.storage_path):
@@ -125,6 +131,7 @@ def get_document_file(doc_id):
     return send_file(doc.storage_path, as_attachment=False)
 
 @documents_bp.get("/api/documents/<int:doc_id>/chunks")
+@jwt_required()
 def get_document_chunks(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
     chunks = (
@@ -158,6 +165,7 @@ def get_document_chunks(doc_id):
     }), 200
 
 @documents_bp.delete("/api/documents/<int:doc_id>")
+@jwt_required()
 def delete_document(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
     if _is_safe_upload_path(doc.storage_path) and os.path.exists(doc.storage_path):
@@ -174,12 +182,14 @@ def _restart_processing(doc):
     process_document_async(doc.id, current_app._get_current_object())
 
 @documents_bp.post("/api/documents/<int:doc_id>/retry")
+@jwt_required()
 def retry_document(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
     _restart_processing(doc)
     return jsonify({"message": "Reprocessing started"}), 202
 
 @documents_bp.post("/api/documents/<int:doc_id>/reprocess")
+@jwt_required()
 def reprocess_document(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
     _restart_processing(doc)

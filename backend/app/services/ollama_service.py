@@ -26,10 +26,12 @@ class ModelNotFoundError(OllamaError):
 
 def _get_base_url():
     try:
-        from flask import has_app_context, request
+        from flask import has_app_context
         if has_app_context():
+            from flask_jwt_extended import get_jwt_identity
             from ..models.settings import AppSettings
-            owner_id = request.headers.get("X-User-Id", "default") if request else "default"
+            uid = get_jwt_identity()
+            owner_id = f"user_{uid}" if uid else "default"
             row = AppSettings.query.filter_by(owner_id=owner_id).first()
             if row and row.ollama_url:
                 return row.ollama_url.rstrip("/")

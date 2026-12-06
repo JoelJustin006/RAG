@@ -1,5 +1,7 @@
 from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required
 from ..services import ai_tools_service
+from .auth import get_authenticated_owner_id
 from ..services.ollama_service import (
     OllamaError,
     OllamaUnavailableError,
@@ -10,7 +12,7 @@ tools_bp = Blueprint("tools", __name__)
 
 
 def _owner():
-    return request.headers.get("X-User-Id", "default")
+    return get_authenticated_owner_id()
 
 
 def _handle_error(e):
@@ -26,6 +28,7 @@ def _handle_error(e):
 
 
 @tools_bp.post("/api/tools/summarize")
+@jwt_required()
 def summarize():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -47,6 +50,7 @@ def summarize():
 
 
 @tools_bp.post("/api/tools/quiz")
+@jwt_required()
 def quiz():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -66,6 +70,7 @@ def quiz():
 
 
 @tools_bp.post("/api/tools/flashcards")
+@jwt_required()
 def flashcards():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -84,6 +89,7 @@ def flashcards():
 
 
 @tools_bp.post("/api/tools/study")
+@jwt_required()
 def study():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -104,6 +110,7 @@ def study():
 
 
 @tools_bp.post("/api/tools/compare")
+@jwt_required()
 def compare():
     data = request.get_json(silent=True) or {}
     doc_1 = data.get("document_id_1")

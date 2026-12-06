@@ -1,9 +1,55 @@
 import axios from 'axios'
 
+const TOKEN_KEY = 'rag_access_token'
+
+export function getAuthToken() {
+    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || null
+}
+
+export function setAuthToken(token, remember = true) {
+    localStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(TOKEN_KEY)
+    if (remember) {
+        localStorage.setItem(TOKEN_KEY, token)
+    } else {
+        sessionStorage.setItem(TOKEN_KEY, token)
+    }
+}
+
+export function clearAuthToken() {
+    localStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(TOKEN_KEY)
+}
+
 const api = axios.create({
     baseURL: '/api',
     timeout: 300000, // 5 minutes for local LLM
 })
+
+api.interceptors.request.use((config) => {
+    const token = getAuthToken()
+    if (token) {
+        config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+})
+
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
+            clearAuthToken()
+            window.dispatchEvent(new CustomEvent('rag-auth-expired'))
+        }
+        return Promise.reject(error)
+    }
+)
+
+// --- Auth ---
+export async function registerUser(payload) { const { data } = await api.post('/auth/register', payload); return data; }
+export async function loginUser(payload) { const { data } = await api.post('/auth/login', payload); return data; }
+export async function logoutUser() { const { data } = await api.post('/auth/logout'); return data; }
+export async function getCurrentUser() { const { data } = await api.get('/auth/me'); return data; }
 
 // --- Health Checks & Dashboard ---
 export async function getHealth() { const { data } = await api.get('/health'); return data; }
@@ -81,12 +127,23 @@ export async function deleteAllChats() { await api.delete('/chats') }
 // We use fetch() instead of axios here because axios doesn't natively support Server-Sent Events properly.
 export async function streamChatMessage(query, chatId, documentId, onMeta, onToken, onError, signal, onAbort, collectionId = null) {
     try {
+        const token = getAuthToken();
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) {
+            headers.Authorization = `Bearer ${token}`;
+        }
         const response = await fetch('/api/chat', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ query, chat_id: chatId, document_id: documentId, collection_id: collectionId }),
             signal,
         });
+
+        if (response.status === 401) {
+            clearAuthToken();
+            window.dispatchEvent(new CustomEvent('rag-auth-expired'));
+            throw new Error('Session expired. Please log in again.');
+        }
 
         if (!response.ok) {
             let errMsg = `HTTP error! status: ${response.status}`;

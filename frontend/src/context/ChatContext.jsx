@@ -1,9 +1,11 @@
 import { createContext, useContext, useState, useRef, useEffect } from 'react'
 import { streamChatMessage, getChats, getChatHistory } from '../services/api'
+import { useAuth } from './AuthContext'
 
 const ChatContext = createContext()
 
 export function ChatProvider({ children }) {
+    const { isAuthenticated } = useAuth()
     const [messages, setMessages] = useState([])
     const [chatId, setChatId] = useState(null)
     const [isLoading, setIsLoading] = useState(false)
@@ -14,6 +16,7 @@ export function ChatProvider({ children }) {
 
     // Fetch the recent chat list for the sidebar
     const refreshChats = async () => {
+        if (!isAuthenticated) return
         try {
             const data = await getChats()
             setChats(data)
@@ -23,8 +26,14 @@ export function ChatProvider({ children }) {
     }
 
     useEffect(() => {
-        refreshChats()
-    }, [])
+        if (isAuthenticated) {
+            refreshChats()
+        } else {
+            setMessages([])
+            setChatId(null)
+            setChats([])
+        }
+    }, [isAuthenticated])
 
     const loadChat = async (id) => {
         if (isLoading) return // Don't interrupt an active generation

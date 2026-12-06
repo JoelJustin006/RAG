@@ -1,16 +1,19 @@
 import requests
 from flask import Blueprint, request, jsonify, current_app
+from flask_jwt_extended import jwt_required, get_jwt_identity
 from sqlalchemy import func
 from passlib.hash import pbkdf2_sha256
 from ..extensions import db
 from ..models.settings import UserAccount, AppSettings
+from ..models.user import User
 from ..models.document import Document, DocumentChunk
+from .auth import get_authenticated_owner_id
 
 settings_bp = Blueprint("settings", __name__)
 
 
 def _owner():
-    return request.headers.get("X-User-Id", "default")
+    return get_authenticated_owner_id()
 
 
 def get_or_create_settings(owner_id="default"):
@@ -23,9 +26,22 @@ def get_or_create_settings(owner_id="default"):
 
 
 def get_or_create_account(owner_id="default"):
+    user = None
+    try:
+        uid = get_jwt_identity()
+        if uid:
+            user = User.query.get(int(uid))
+    except Exception:
+        user = None
+
     account = UserAccount.query.filter_by(owner_id=owner_id).first()
     if not account:
-        account = UserAccount(owner_id=owner_id)
+        account = UserAccount(
+            owner_id=owner_id,
+            username=user.full_name if user else "local_user",
+            email=user.email if user else "user@localhost",
+            password_hash=user.password_hash if user else None,
+        )
         db.session.add(account)
         db.session.commit()
     return account
@@ -85,6 +101,7 @@ def _serialize_settings(account, settings, owner_id):
 
 
 @settings_bp.get("/api/settings")
+@jwt_required()
 def get_settings():
     owner_id = _owner()
     account = get_or_create_account(owner_id)
@@ -93,6 +110,7 @@ def get_settings():
 
 
 @settings_bp.patch("/api/settings")
+@jwt_required()
 def update_settings():
     owner_id = _owner()
     account = get_or_create_account(owner_id)
@@ -169,22 +187,30 @@ def update_settings():
 
 
 @settings_bp.patch("/api/settings/account")
+@jwt_required()
 def update_account():
     owner_id = _owner()
     account = get_or_create_account(owner_id)
     data = request.get_json(silent=True) or {}
 
+    user = User.query.get(int(get_jwt_identity()))
     if "username" in data:
         username = (data.get("username") or "").strip()
         if not username:
             return jsonify({"error": "Username cannot be empty"}), 400
         account.username = username
+        if user:
+            user.full_name = username
 
     if "email" in data:
-        email = (data.get("email") or "").strip()
+        email = (data.get("email") or "").strip().lower()
         if not email or "@" not in email:
             return jsonify({"error": "Valid email is required"}), 400
+        if user and email != user.email and User.query.filter_by(email=email).first():
+            return jsonify({"error": "Email is already in use"}), 409
         account.email = email
+        if user:
+            user.email = email
 
     db.session.commit()
     return jsonify({
@@ -196,6 +222,7 @@ def update_account():
 
 
 @settings_bp.post("/api/settings/account/password")
+@jwt_required()
 def change_password():
     owner_id = _owner()
     account = get_or_create_account(owner_id)
@@ -211,11 +238,15 @@ def change_password():
         return jsonify({"error": "Current password is incorrect"}), 400
 
     account.password_hash = pbkdf2_sha256.hash(new_pw)
+    user = User.query.get(int(get_jwt_identity()))
+    if user:
+        user.password_hash = account.password_hash
     db.session.commit()
     return jsonify({"message": "Password updated successfully"}), 200
 
 
 @settings_bp.post("/api/settings/ollama/test")
+@jwt_required()
 def test_ollama_connection():
     owner_id = _owner()
     settings = get_or_create_settings(owner_id)

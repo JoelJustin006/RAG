@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import { ChatProvider } from './context/ChatContext'
 import Layout from './components/layout/Layout'
 import Landing from './pages/Landing'
@@ -18,35 +19,56 @@ const Settings = lazy(() => import('./pages/Settings'))
 
 function PageFallback() {
   return (
-    <div className="flex items-center justify-center py-20 text-sm text-slate-500">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-zinc-950 text-sm text-slate-500 dark:text-zinc-400">
       Loading workspace...
     </div>
   )
 }
 
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, isLoading } = useAuth()
+  const location = useLocation()
+
+  if (isLoading) {
+    return <PageFallback />
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+  }
+  return children
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <ChatProvider>
-        <Suspense fallback={<PageFallback />}>
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route element={<Layout />}>
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/chat" element={<Chat />} />
-              <Route path="/documents" element={<Documents />} />
-              <Route path="/documents/:id/viewer" element={<DocumentWorkspace />} />
-              <Route path="/history" element={<History />} />
-              <Route path="/collections" element={<Collections />} />
-              <Route path="/search" element={<Search />} />
-              <Route path="/tools" element={<AITools />} />
-              <Route path="/settings" element={<Settings />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </ChatProvider>
+      <AuthProvider>
+        <ChatProvider>
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
+              <Route path="/" element={<Landing />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route
+                element={
+                  <ProtectedRoute>
+                    <Layout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/chat" element={<Chat />} />
+                <Route path="/documents" element={<Documents />} />
+                <Route path="/documents/:id/viewer" element={<DocumentWorkspace />} />
+                <Route path="/history" element={<History />} />
+                <Route path="/collections" element={<Collections />} />
+                <Route path="/search" element={<Search />} />
+                <Route path="/tools" element={<AITools />} />
+                <Route path="/settings" element={<Settings />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </ChatProvider>
+      </AuthProvider>
     </BrowserRouter>
   )
 }

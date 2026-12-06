@@ -1,5 +1,7 @@
 from flask import Blueprint, request, jsonify
+from flask_jwt_extended import jwt_required
 from ..services.retrieval_service import search_documents
+from .auth import get_authenticated_owner_id
 from ..services.ollama_service import (
     OllamaError,
     OllamaUnavailableError,
@@ -10,6 +12,7 @@ search_bp = Blueprint("search", __name__)
 
 
 @search_bp.route("/api/search", methods=["GET", "POST"])
+@jwt_required()
 def search():
     if request.method == "POST":
         data = request.get_json(silent=True) or {}
@@ -29,7 +32,7 @@ def search():
     file_type = data.get("file_type") or None
     page = data.get("page") or 1
     per_page = data.get("per_page") or 10
-    owner_id = request.headers.get("X-User-Id", "default")
+    owner_id = get_authenticated_owner_id()
 
     try:
         payload = search_documents(
