@@ -1,0 +1,121 @@
+from flask import Blueprint, request, jsonify
+from ..services import ai_tools_service
+from ..services.ollama_service import (
+    OllamaError,
+    OllamaUnavailableError,
+    ModelNotFoundError,
+)
+
+tools_bp = Blueprint("tools", __name__)
+
+
+def _owner():
+    return request.headers.get("X-User-Id", "default")
+
+
+def _handle_error(e):
+    if isinstance(e, ValueError):
+        return jsonify({"error": str(e)}), 400
+    if isinstance(e, OllamaUnavailableError):
+        return jsonify({"error": str(e)}), 503
+    if isinstance(e, ModelNotFoundError):
+        return jsonify({"error": str(e)}), 404
+    if isinstance(e, OllamaError):
+        return jsonify({"error": str(e)}), 502
+    return jsonify({"error": f"Tool execution failed: {str(e)}"}), 500
+
+
+@tools_bp.post("/api/tools/summarize")
+def summarize():
+    data = request.get_json(silent=True) or {}
+    doc_id = data.get("document_id")
+    if not doc_id:
+        return jsonify({"error": "document_id is required"}), 400
+    try:
+        res = ai_tools_service.summarize_document(
+            doc_id=doc_id,
+            owner_id=_owner(),
+            scope=data.get("scope", "complete"),
+            page_start=data.get("page_start"),
+            page_end=data.get("page_end"),
+            section_query=data.get("section_query"),
+            style=data.get("style", "detailed"),
+        )
+        return jsonify(res), 200
+    except Exception as e:
+        return _handle_error(e)
+
+
+@tools_bp.post("/api/tools/quiz")
+def quiz():
+    data = request.get_json(silent=True) or {}
+    doc_id = data.get("document_id")
+    if not doc_id:
+        return jsonify({"error": "document_id is required"}), 400
+    try:
+        res = ai_tools_service.generate_quiz(
+            doc_id=doc_id,
+            owner_id=_owner(),
+            difficulty=data.get("difficulty", "medium"),
+            num_questions=data.get("num_questions", 5),
+            topic=data.get("topic"),
+        )
+        return jsonify(res), 200
+    except Exception as e:
+        return _handle_error(e)
+
+
+@tools_bp.post("/api/tools/flashcards")
+def flashcards():
+    data = request.get_json(silent=True) or {}
+    doc_id = data.get("document_id")
+    if not doc_id:
+        return jsonify({"error": "document_id is required"}), 400
+    try:
+        res = ai_tools_service.generate_flashcards(
+            doc_id=doc_id,
+            owner_id=_owner(),
+            num_cards=data.get("num_cards", 6),
+            topic=data.get("topic"),
+        )
+        return jsonify(res), 200
+    except Exception as e:
+        return _handle_error(e)
+
+
+@tools_bp.post("/api/tools/study")
+def study():
+    data = request.get_json(silent=True) or {}
+    doc_id = data.get("document_id")
+    if not doc_id:
+        return jsonify({"error": "document_id is required"}), 400
+    try:
+        res = ai_tools_service.study_assist(
+            doc_id=doc_id,
+            owner_id=_owner(),
+            action=data.get("action", "explain"),
+            topic=data.get("topic"),
+            question=data.get("question"),
+            user_answer=data.get("user_answer"),
+        )
+        return jsonify(res), 200
+    except Exception as e:
+        return _handle_error(e)
+
+
+@tools_bp.post("/api/tools/compare")
+def compare():
+    data = request.get_json(silent=True) or {}
+    doc_1 = data.get("document_id_1")
+    doc_2 = data.get("document_id_2")
+    if not doc_1 or not doc_2:
+        return jsonify({"error": "document_id_1 and document_id_2 are required"}), 400
+    try:
+        res = ai_tools_service.compare_documents(
+            doc_id_1=doc_1,
+            doc_id_2=doc_2,
+            owner_id=_owner(),
+        )
+        return jsonify(res), 200
+    except Exception as e:
+        return _handle_error(e)
