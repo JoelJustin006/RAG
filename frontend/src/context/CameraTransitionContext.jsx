@@ -1,32 +1,65 @@
 import { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
+import { motion, useReducedMotion } from 'motion/react'
 import {
     TRANSITION_STATES,
-    TRANSITION_MEDIA,
-    probeTransitionMedia,
+    TRANSITION_VIDEO_PATH,
+    probeTransitionVideo,
 } from '../config/transitionMedia'
 
 const CameraTransitionContext = createContext(null)
 
+function sanitizeCloneIds(node) {
+    if (node.nodeType !== 1) return
+    if (node.hasAttribute('id')) node.removeAttribute('id')
+    for (let i = 0; i < node.children.length; i += 1) {
+        sanitizeCloneIds(node.children[i])
+    }
+}
+
+function computeCameraTransform(rect) {
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const cx = rect.left + rect.width / 2
+    const cy = rect.top + rect.height / 2
+    const dx = vw / 2 - cx
+    const dy = vh / 2 - cy
+    const coverScale = Math.max(
+        vw / Math.max(rect.width, 1),
+        vh / Math.max(rect.height, 1)
+    )
+    const finalScale = coverScale * 1.18
+    return { dx, dy, finalScale }
+}
+
+function ClonedSurface({ node }) {
+    const hostRef = useRef(null)
+
+    useEffect(() => {
+        const host = hostRef.current
+        if (!host || !node) return
+        host.innerHTML = ''
+        host.appendChild(node)
+        return () => {
+            host.innerHTML = ''
+        }
+    }, [node])
+
+    return <div ref={hostRef} className="w-full h-full" />
+}
+
 export function CameraTransitionProvider({ children }) {
     const navigate = useNavigate()
     const location = useLocation()
+    const prefersReduced = useReducedMotion()
 
-    const [transitionState, setTransitionState] = useState(TRANSITION_STATES.HERO_IDLE)
-    const [mediaStatus, setMediaStatus] = useState({
-        probed: false,
-        heroLoop: false,
-        diveVideo: false,
-        workspaceMatchFrame: false,
-        returnVideo: false,
-        canPlayDive: false,
-        canPlayReturn: false,
-    })
-    const [streakActive, setStreakActive] = useState(false)
-    const [bridgeOpacity, setBridgeOpacity] = useState(1)
+    const [transitionState, setTransitionState] = useState(TRANSITION_STATES.HOME_IDLE)
+    const [videoAvailable, setVideoAvailable] = useState(false)
+    const [zoomConfig, setZoomConfig] = useState(null)
 
-    const videoRef = useRef(null)
+    const focalTargetsRef = useRef({ hero: null, showcase: null })
     const pendingTargetRef = useRef(null)
+    const pendingReverseRef = useRef(false)
     const timersRef = useRef([])
     const lockRef = useRef(false)
 
@@ -41,10 +74,8 @@ export function CameraTransitionProvider({ children }) {
 
     useEffect(() => {
         let active = true
-        probeTransitionMedia().then((status) => {
-            if (active) {
-                setMediaStatus({ probed: true, ...status })
-            }
+        probeTransitionVideo().then((ok) => {
+            if (active) setVideoAvailable(ok)
         })
         return () => {
             active = false
@@ -53,226 +84,325 @@ export function CameraTransitionProvider({ children }) {
         }
     }, [clearAllTimers, restoreScroll])
 
-    // Sync state when user uses browser back/forward
+    // Keep state aligned on direct URL / browser back-forward navigation
     useEffect(() => {
-        if (location.pathname !== '/' && transitionState === TRANSITION_STATES.HERO_IDLE) {
-            setTransitionState(TRANSITION_STATES.WORKSPACE_ACTIVE)
-        } else if (location.pathname === '/' && transitionState === TRANSITION_STATES.WORKSPACE_ACTIVE) {
-            setTransitionState(TRANSITION_STATES.HERO_IDLE)
+        if (lockRef.current) return
+        if (location.pathname !== '/' && transitionState === TRANSITION_STATES.HOME_IDLE) {
+            setTransitionState(TRANSITION_STATES.DASHBOARD_ACTIVE)
+        } else if (location.pathname === '/' && transitionState === TRANSITION_STATES.DASHBOARD_ACTIVE) {
+            setTransitionState(TRANSITION_STATES.HOME_IDLE)
         }
     }, [location.pathname, transitionState])
 
-    // Handle page visibility changes during active video transitions
-    useEffect(() => {
-        const onVisibility = () => {
-            const vid = videoRef.current
-            if (!vid) return
-            if (document.hidden) {
-                vid.pause()
-            } else if (
-                transitionState === TRANSITION_STATES.DIVE_PLAYING ||
-                transitionState === TRANSITION_STATES.RETURN_PLAYING
-            ) {
-                vid.play().catch(() => {})
+    const registerFocalTarget = useCallback((key, element) => {
+        focalTargetsRef.current[key] = element
+    }, [])
+
+    const pickVisibleTarget = useCallback(() => {
+        const { showcase, hero } = focalTargetsRef.current
+        const vh = window.innerHeight
+        if (showcase) {
+            const r = showcase.getBoundingClientRect()
+            if (r.width > 0 && r.height > 0 && r.top < vh * 0.78 && r.bottom > vh * 0.22) {
+                return showcase
             }
         }
-        document.addEventListener('visibilitychange', onVisibility)
-        return () => document.removeEventListener('visibilitychange', onVisibility)
-    }, [transitionState])
+        if (hero) {
+            const r = hero.getBoundingClientRect()
+            if (r.width > 0 && r.height > 0) return hero
+        }
+        return showcase || hero
+    }, [])
 
-    const finishDiveToTarget = useCallback((targetPath, options) => {
-        setTransitionState(TRANSITION_STATES.WORKSPACE_BRIDGE)
-        setBridgeOpacity(1)
-        navigate(targetPath, options)
-
-        const t1 = setTimeout(() => {
-            setBridgeOpacity(0)
-        }, 120)
-        const t2 = setTimeout(() => {
-            setTransitionState(TRANSITION_STATES.WORKSPACE_ACTIVE)
-            setStreakActive(false)
+    const completeReveal = useCallback((nextIdleState) => {
+        setTransitionState(TRANSITION_STATES.DASHBOARD_REVEAL)
+        const t = setTimeout(() => {
+            setZoomConfig(null)
+            setTransitionState(nextIdleState)
             lockRef.current = false
             restoreScroll()
-        }, 420)
-        timersRef.current.push(t1, t2)
-    }, [navigate, restoreScroll])
+        }, 360)
+        timersRef.current.push(t)
+    }, [restoreScroll])
 
     const diveTo = useCallback((targetPath, options = {}) => {
         if (lockRef.current) return
-        if (
-            transitionState !== TRANSITION_STATES.HERO_IDLE &&
-            transitionState !== TRANSITION_STATES.WORKSPACE_ACTIVE
-        ) {
-            return
-        }
 
-        const prefersReduced =
-            typeof window !== 'undefined' &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-        // Reduced motion or missing pre-rendered dive/match assets:
-        // Use a short clean fade without substituting a CSS scale animation.
-        if (prefersReduced || !mediaStatus.canPlayDive) {
+        // Reduced motion: simple short fade transition
+        if (prefersReduced) {
             lockRef.current = true
-            setTransitionState(TRANSITION_STATES.WORKSPACE_BRIDGE)
-            setBridgeOpacity(1)
+            setTransitionState(TRANSITION_STATES.DASHBOARD_REVEAL)
             const t1 = setTimeout(() => {
                 navigate(targetPath, options)
-                setBridgeOpacity(0)
+                window.scrollTo(0, 0)
             }, 140)
             const t2 = setTimeout(() => {
-                setTransitionState(TRANSITION_STATES.WORKSPACE_ACTIVE)
+                setTransitionState(TRANSITION_STATES.DASHBOARD_ACTIVE)
                 lockRef.current = false
             }, 340)
             timersRef.current.push(t1, t2)
+            return
+        }
+
+        const focalEl = pickVisibleTarget()
+        if (!focalEl) {
+            navigate(targetPath, options)
+            return
+        }
+
+        const rect = focalEl.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) {
+            navigate(targetPath, options)
             return
         }
 
         lockRef.current = true
         pendingTargetRef.current = { targetPath, options }
-        setStreakActive(false)
-        setBridgeOpacity(1)
         document.body.style.overflow = 'hidden'
-        setTransitionState(TRANSITION_STATES.DIVE_PLAYING)
-    }, [mediaStatus.canPlayDive, navigate, transitionState])
+
+        const { dx, dy, finalScale } = computeCameraTransform(rect)
+        const initialRadius = parseFloat(getComputedStyle(focalEl).borderRadius) || 24
+        const clone = focalEl.cloneNode(true)
+        sanitizeCloneIds(clone)
+        clone.style.width = '100%'
+        clone.style.height = '100%'
+        clone.style.margin = '0'
+
+        setZoomConfig({
+            mode: 'forward',
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            dx,
+            dy,
+            finalScale,
+            initialRadius,
+            clone,
+        })
+        setTransitionState(TRANSITION_STATES.ZOOMING_IN)
+
+        // Mount destination route underneath near the end of the zoom when no video is playing
+        if (!videoAvailable) {
+            const navTimer = setTimeout(() => {
+                navigate(targetPath, options)
+                window.scrollTo(0, 0)
+            }, 1450)
+            timersRef.current.push(navTimer)
+        }
+    }, [navigate, pickVisibleTarget, prefersReduced, videoAvailable])
+
+    const handleZoomComplete = useCallback(() => {
+        if (!zoomConfig) return
+        if (zoomConfig.mode === 'forward') {
+            if (videoAvailable) {
+                setTransitionState(TRANSITION_STATES.VIDEO_TRANSITION)
+            } else {
+                completeReveal(TRANSITION_STATES.DASHBOARD_ACTIVE)
+            }
+        } else {
+            completeReveal(TRANSITION_STATES.HOME_IDLE)
+        }
+    }, [completeReveal, videoAvailable, zoomConfig])
+
+    const handleVideoEndedOrError = useCallback((errored = false) => {
+        if (errored) setVideoAvailable(false)
+        const pending = pendingTargetRef.current || { targetPath: '/dashboard', options: {} }
+        pendingTargetRef.current = null
+        navigate(pending.targetPath, pending.options)
+        window.scrollTo(0, 0)
+        completeReveal(TRANSITION_STATES.DASHBOARD_ACTIVE)
+    }, [completeReveal, navigate])
 
     const returnToLanding = useCallback((options = {}) => {
         if (lockRef.current) return
-        const prefersReduced =
-            typeof window !== 'undefined' &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (prefersReduced) {
+            pendingReverseRef.current = false
+            navigate('/', options)
+            return
+        }
+        pendingReverseRef.current = true
+        navigate('/', options)
+    }, [navigate, prefersReduced])
 
-        if (prefersReduced || !mediaStatus.canPlayReturn) {
-            lockRef.current = true
-            setTransitionState(TRANSITION_STATES.WORKSPACE_BRIDGE)
-            setBridgeOpacity(1)
-            const t1 = setTimeout(() => {
-                navigate('/', options)
-                setBridgeOpacity(0)
-            }, 140)
-            const t2 = setTimeout(() => {
-                setTransitionState(TRANSITION_STATES.HERO_IDLE)
-                lockRef.current = false
-            }, 340)
-            timersRef.current.push(t1, t2)
+    const runReverseIfPending = useCallback(() => {
+        if (!pendingReverseRef.current || lockRef.current) return
+        pendingReverseRef.current = false
+
+        if (prefersReduced) {
+            setTransitionState(TRANSITION_STATES.HOME_IDLE)
             return
         }
 
-        lockRef.current = true
-        document.body.style.overflow = 'hidden'
-        setTransitionState(TRANSITION_STATES.RETURN_PLAYING)
-        navigate('/', options)
-    }, [mediaStatus.canPlayReturn, navigate])
+        requestAnimationFrame(() => {
+            const focalEl = pickVisibleTarget()
+            if (!focalEl) {
+                setTransitionState(TRANSITION_STATES.HOME_IDLE)
+                return
+            }
+            const rect = focalEl.getBoundingClientRect()
+            if (rect.width <= 0 || rect.height <= 0) {
+                setTransitionState(TRANSITION_STATES.HOME_IDLE)
+                return
+            }
 
-    const handleDiveTimeUpdate = () => {
-        const vid = videoRef.current
-        if (!vid || !vid.duration) return
-        if (vid.currentTime / vid.duration >= 0.78 && !streakActive) {
-            setStreakActive(true)
-        }
-    }
+            lockRef.current = true
+            document.body.style.overflow = 'hidden'
+            const { dx, dy, finalScale } = computeCameraTransform(rect)
+            const initialRadius = parseFloat(getComputedStyle(focalEl).borderRadius) || 24
+            const clone = focalEl.cloneNode(true)
+            sanitizeCloneIds(clone)
+            clone.style.width = '100%'
+            clone.style.height = '100%'
+            clone.style.margin = '0'
 
-    const handleDiveEnded = () => {
-        const pending = pendingTargetRef.current || { targetPath: '/dashboard', options: {} }
-        pendingTargetRef.current = null
-        finishDiveToTarget(pending.targetPath, pending.options)
-    }
+            setZoomConfig({
+                mode: 'reverse',
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height,
+                dx,
+                dy,
+                finalScale,
+                initialRadius,
+                clone,
+            })
+            setTransitionState(TRANSITION_STATES.ZOOMING_IN)
+        })
+    }, [pickVisibleTarget, prefersReduced])
 
-    const handleDiveError = () => {
-        const pending = pendingTargetRef.current || { targetPath: '/dashboard', options: {} }
-        pendingTargetRef.current = null
-        setMediaStatus((prev) => ({ ...prev, diveVideo: false, canPlayDive: false }))
-        finishDiveToTarget(pending.targetPath, pending.options)
-    }
-
-    const handleReturnEnded = () => {
-        setTransitionState(TRANSITION_STATES.HERO_IDLE)
-        lockRef.current = false
-        restoreScroll()
-    }
-
-    const handleReturnError = () => {
-        setMediaStatus((prev) => ({ ...prev, returnVideo: false, canPlayReturn: false }))
-        setTransitionState(TRANSITION_STATES.HERO_IDLE)
-        lockRef.current = false
-        restoreScroll()
-    }
+    const isZooming = transitionState === TRANSITION_STATES.ZOOMING_IN
+    const isRevealing = transitionState === TRANSITION_STATES.DASHBOARD_REVEAL
+    const isVideo = transitionState === TRANSITION_STATES.VIDEO_TRANSITION
 
     return (
         <CameraTransitionContext.Provider
             value={{
                 transitionState,
-                mediaStatus,
-                isTransitioning:
-                    transitionState === TRANSITION_STATES.DIVE_PLAYING ||
-                    transitionState === TRANSITION_STATES.WORKSPACE_BRIDGE ||
-                    transitionState === TRANSITION_STATES.RETURN_PLAYING,
+                videoAvailable,
+                isTransitioning: isZooming || isVideo || isRevealing,
+                registerFocalTarget,
                 diveTo,
                 returnToLanding,
+                runReverseIfPending,
             }}
         >
             {children}
 
-            {/* Pre-rendered Dive Video Stage */}
-            {transitionState === TRANSITION_STATES.DIVE_PLAYING && (
-                <div
+            {/* Stage 1 & 3: Framer Motion Camera Zoom Overlay */}
+            {(isZooming || isRevealing) && zoomConfig && (
+                <motion.div
                     aria-hidden="true"
-                    className="fixed inset-0 z-[9999] bg-[#050505] overflow-hidden"
+                    initial={{ opacity: 1 }}
+                    animate={{ opacity: isRevealing ? 0 : 1 }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                    className="fixed inset-0 z-[9998] overflow-hidden pointer-events-none"
                 >
-                    <video
-                        ref={videoRef}
-                        src={TRANSITION_MEDIA.diveVideo}
-                        autoPlay
-                        muted
-                        playsInline
-                        onTimeUpdate={handleDiveTimeUpdate}
-                        onEnded={handleDiveEnded}
-                        onError={handleDiveError}
-                        className="w-full h-full object-cover"
+                    {/* Atmospheric Backdrop */}
+                    <motion.div
+                        initial={{ opacity: zoomConfig.mode === 'forward' ? 0 : 0.96 }}
+                        animate={{
+                            opacity: zoomConfig.mode === 'forward' ? (isRevealing ? 0 : 0.96) : 0,
+                        }}
+                        transition={{ duration: zoomConfig.mode === 'forward' ? 1.4 : 1.5, ease: 'easeInOut' }}
+                        className="fixed inset-0 bg-[var(--bg-main)]"
                     />
-                    {streakActive && (
-                        <div
-                            className="pointer-events-none absolute inset-0 transition-opacity duration-200"
-                            style={{
-                                background:
-                                    'radial-gradient(circle at 50% 50%, transparent 30%, rgba(155, 135, 255, 0.22) 72%, rgba(67, 217, 232, 0.25) 100%)',
-                            }}
-                        />
-                    )}
-                </div>
+
+                    {/* Proportional Camera Zoom Clone */}
+                    <motion.div
+                        style={{
+                            position: 'fixed',
+                            left: zoomConfig.left,
+                            top: zoomConfig.top,
+                            width: zoomConfig.width,
+                            height: zoomConfig.height,
+                            transformOrigin: 'center center',
+                            willChange: 'transform, border-radius, filter',
+                            overflow: 'hidden',
+                        }}
+                        initial={
+                            zoomConfig.mode === 'forward'
+                                ? {
+                                      x: 0,
+                                      y: 0,
+                                      scale: 1,
+                                      borderRadius: zoomConfig.initialRadius,
+                                      filter: 'blur(0px) brightness(1)',
+                                  }
+                                : {
+                                      x: zoomConfig.dx,
+                                      y: zoomConfig.dy,
+                                      scale: zoomConfig.finalScale,
+                                      borderRadius: 0,
+                                      filter: 'blur(2px) brightness(1.08)',
+                                  }
+                        }
+                        animate={
+                            zoomConfig.mode === 'forward'
+                                ? {
+                                      x: zoomConfig.dx,
+                                      y: zoomConfig.dy,
+                                      scale: zoomConfig.finalScale,
+                                      borderRadius: 0,
+                                      filter: 'blur(2px) brightness(1.1)',
+                                  }
+                                : {
+                                      x: 0,
+                                      y: 0,
+                                      scale: 1,
+                                      borderRadius: zoomConfig.initialRadius,
+                                      filter: 'blur(0px) brightness(1)',
+                                  }
+                        }
+                        transition={
+                            zoomConfig.mode === 'forward'
+                                ? { duration: 1.85, ease: [0.76, 0, 0.9, 0.25] }
+                                : { duration: 1.65, ease: [0.16, 1, 0.3, 1] }
+                        }
+                        onAnimationComplete={isZooming ? handleZoomComplete : undefined}
+                    >
+                        <ClonedSurface node={zoomConfig.clone} />
+                    </motion.div>
+
+                    {/* Subtle Violet/Cyan Ambient Depth Vignette */}
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: isZooming ? 0.55 : 0 }}
+                        transition={{ duration: 1.2, ease: 'easeInOut' }}
+                        className="fixed inset-0 pointer-events-none"
+                        style={{
+                            background:
+                                'radial-gradient(circle at 50% 50%, transparent 35%, rgba(155, 135, 255, 0.16) 76%, rgba(67, 217, 232, 0.2) 100%)',
+                        }}
+                    />
+                </motion.div>
             )}
 
-            {/* Workspace Match Frame / Clean Fade Bridge */}
-            {transitionState === TRANSITION_STATES.WORKSPACE_BRIDGE && (
-                <div
+            {/* Reduced-motion simple fade overlay */}
+            {isRevealing && !zoomConfig && (
+                <motion.div
                     aria-hidden="true"
-                    style={{ opacity: bridgeOpacity }}
-                    className="fixed inset-0 z-[9999] bg-[var(--bg-main)] transition-opacity duration-300 ease-out pointer-events-none"
-                >
-                    {mediaStatus.workspaceMatchFrame && (
-                        <img
-                            src={TRANSITION_MEDIA.workspaceMatchFrame}
-                            alt=""
-                            className="w-full h-full object-cover"
-                        />
-                    )}
-                </div>
+                    initial={{ opacity: 1 }}
+                    animate={{ opacity: 0 }}
+                    transition={{ duration: 0.22 }}
+                    className="fixed inset-0 z-[9998] bg-[var(--bg-main)] pointer-events-none"
+                />
             )}
 
-            {/* Pre-rendered Reverse Return Video Stage */}
-            {transitionState === TRANSITION_STATES.RETURN_PLAYING && (
+            {/* Optional Video-Based Camera Dive (only when /videos/rag-camera-dive.mp4 exists) */}
+            {isVideo && (
                 <div
                     aria-hidden="true"
                     className="fixed inset-0 z-[9999] bg-[#050505] overflow-hidden"
                 >
                     <video
-                        ref={videoRef}
-                        src={TRANSITION_MEDIA.returnVideo}
+                        src={TRANSITION_VIDEO_PATH}
                         autoPlay
                         muted
                         playsInline
-                        onEnded={handleReturnEnded}
-                        onError={handleReturnError}
+                        onEnded={() => handleVideoEndedOrError(false)}
+                        onError={() => handleVideoEndedOrError(true)}
                         className="w-full h-full object-cover"
                     />
                 </div>

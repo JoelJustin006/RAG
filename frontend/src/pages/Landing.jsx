@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useCameraTransition } from '../context/CameraTransitionContext'
-import { TRANSITION_STATES, TRANSITION_MEDIA } from '../config/transitionMedia'
+import { TRANSITION_STATES } from '../config/transitionMedia'
 import { getSystemHealth, getDashboardSummary } from '../services/api'
 import ScrollReveal from '../components/landing/ScrollReveal'
 import {
@@ -116,7 +116,7 @@ const BOTTOM_CARDS = [
 
 export default function Landing() {
     const { isAuthenticated, user, logout } = useAuth()
-    const { transitionState, mediaStatus, diveTo } = useCameraTransition()
+    const { transitionState, registerFocalTarget, diveTo, runReverseIfPending } = useCameraTransition()
     const navigate = useNavigate()
 
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -124,7 +124,11 @@ export default function Landing() {
     const [healthState, setHealthState] = useState({ status: 'loading', data: null })
     const [summaryData, setSummaryData] = useState(null)
 
-    const isDiving = transitionState === TRANSITION_STATES.DIVE_PLAYING
+    const isDiving = transitionState === TRANSITION_STATES.ZOOMING_IN || transitionState === TRANSITION_STATES.VIDEO_TRANSITION
+
+    useEffect(() => {
+        runReverseIfPending()
+    }, [runReverseIfPending])
 
     useEffect(() => {
         let active = true
@@ -188,18 +192,8 @@ export default function Landing() {
 
     return (
         <div id="home" className="relative min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col overflow-x-clip">
-            {/* 4. Subtle Knowledge Atmosphere Backdrop (plus Hero Loop when supplied) */}
+            {/* 4. Subtle Knowledge Atmosphere Backdrop */}
             <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-                {mediaStatus.heroLoop && transitionState === TRANSITION_STATES.HERO_IDLE && (
-                    <video
-                        src={TRANSITION_MEDIA.heroLoop}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        className="absolute inset-0 w-full h-full object-cover opacity-55"
-                    />
-                )}
                 <div className="absolute inset-0 aurora-gradient-bg animate-aurora-slow opacity-90" />
                 <svg
                     className="hidden md:block absolute inset-0 w-full h-full opacity-[0.06] dark:opacity-[0.09]"
@@ -410,7 +404,11 @@ export default function Landing() {
                         <div className="lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '600ms' }}>
                             <DocumentIntelligenceCard />
                         </div>
-                        <div className="md:col-span-2 lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '680ms' }}>
+                        <div
+                            ref={(el) => registerFocalTarget('hero', el)}
+                            className="md:col-span-2 lg:col-span-4 motion-cinematic-enter"
+                            style={{ animationDelay: '680ms' }}
+                        >
                             <AIChatPreviewCard />
                         </div>
                     </div>
@@ -513,9 +511,10 @@ export default function Landing() {
 
                         <ScrollReveal delay={80}>
                             <div
+                                ref={(el) => registerFocalTarget('showcase', el)}
                                 onClick={() => diveTo(isAuthenticated ? '/dashboard' : '/register')}
                                 className="cursor-pointer"
-                                title="Click to enter the workspace"
+                                title="Click to dive into the workspace"
                             >
                                 <ProductShowcase />
                             </div>
