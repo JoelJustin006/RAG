@@ -215,9 +215,10 @@ export default function Settings() {
 
     const handleDeleteAccount = async (e) => {
         e.preventDefault()
+        if (deletingAccount) return
         setDeleteError('')
         if (deleteConfirmation.trim() !== 'DELETE') {
-            setDeleteError('Please type DELETE to confirm account deletion.')
+            setDeleteError('Please type DELETE exactly to confirm.')
             return
         }
         if (!deletePassword) {
@@ -235,8 +236,17 @@ export default function Settings() {
             notify('Your account has been permanently deleted.', 'info')
             navigate('/', { replace: true })
         } catch (err) {
-            const msg = err.response?.data?.error || 'Failed to delete account.'
-            setDeleteError(msg)
+            if (!err.response) {
+                setDeleteError('Unable to reach the server. Please try again.')
+            } else if (err.response.status === 405) {
+                setDeleteError('Account deletion endpoint is unavailable on the running server. Please restart the backend.')
+            } else if (err.response.status === 401 && err.response.data?.error !== 'Current password is incorrect.') {
+                setDeleteError('Your session has expired. Please sign in again.')
+            } else if (err.response.status >= 500) {
+                setDeleteError(err.response.data?.error || 'Account deletion could not be completed. Your account has not been deleted.')
+            } else {
+                setDeleteError(err.response.data?.error || 'Failed to delete account.')
+            }
         } finally {
             setDeletingAccount(false)
         }
