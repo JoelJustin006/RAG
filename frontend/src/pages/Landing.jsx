@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { motion, useScroll, useTransform, useSpring, useReducedMotion } from 'motion/react'
 import {
     ArrowRight, FileText, Search, Sparkles, FolderOpen,
     LogOut, Menu, X, UploadCloud, MessageSquare, BookOpen, Cpu,
@@ -9,6 +10,7 @@ import { useAuth } from '../context/AuthContext'
 import { useCameraTransition } from '../context/CameraTransitionContext'
 import { TRANSITION_STATES } from '../config/transitionMedia'
 import { getSystemHealth, getDashboardSummary } from '../services/api'
+import { useScrollDirection } from '../hooks/useScrollDirection'
 import ScrollReveal from '../components/landing/ScrollReveal'
 import {
     KnowledgeGraphCard,
@@ -118,6 +120,28 @@ export default function Landing() {
     const { isAuthenticated, user, logout } = useAuth()
     const { transitionState, registerFocalTarget, diveTo, runReverseIfPending } = useCameraTransition()
     const navigate = useNavigate()
+    const prefersReduced = useReducedMotion()
+
+    const heroRef = useRef(null)
+    const { direction, scrollYProgress } = useScrollDirection()
+    const smoothPageProgress = useSpring(scrollYProgress, { stiffness: 180, damping: 28, mass: 0.4 })
+
+    const { scrollYProgress: heroScrollProgress } = useScroll({
+        target: heroRef,
+        offset: ['start start', 'end start'],
+    })
+    const smoothHeroProgress = useSpring(heroScrollProgress, { stiffness: 280, damping: 32, mass: 0.3 })
+
+    // Background atmosphere continuous parallax
+    const bgY = useTransform(smoothPageProgress, [0, 1], ['0%', '-12%'])
+    const bgScale = useTransform(smoothPageProgress, [0, 1], [1, 1.07])
+
+    // Hero bidirectional exit / restore transforms
+    const heroTopY = useTransform(smoothHeroProgress, [0, 0.85], [0, -34])
+    const heroTopOpacity = useTransform(smoothHeroProgress, [0, 0.85], [1, 0.15])
+    const heroTopScale = useTransform(smoothHeroProgress, [0, 0.85], [1, 0.97])
+    const bentoRow1Y = useTransform(smoothHeroProgress, [0, 0.9], [0, -16])
+    const bentoRow2Y = useTransform(smoothHeroProgress, [0, 0.9], [0, -24])
 
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [question, setQuestion] = useState('')
@@ -191,10 +215,13 @@ export default function Landing() {
     }
 
     return (
-        <div id="home" className="relative min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col overflow-x-clip">
-            {/* 4. Subtle Knowledge Atmosphere Backdrop */}
+        <div id="home" data-scroll-direction={direction} className="relative min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col overflow-x-clip">
+            {/* 4. Subtle Knowledge Atmosphere Backdrop with Bidirectional Parallax */}
             <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-                <div className="absolute inset-0 aurora-gradient-bg animate-aurora-slow opacity-90" />
+                <motion.div
+                    style={prefersReduced ? undefined : { y: bgY, scale: bgScale, willChange: 'transform' }}
+                    className="absolute inset-0 aurora-gradient-bg animate-aurora-slow opacity-90"
+                />
                 <svg
                     className="hidden md:block absolute inset-0 w-full h-full opacity-[0.06] dark:opacity-[0.09]"
                     xmlns="http://www.w3.org/2000/svg"
@@ -314,9 +341,12 @@ export default function Landing() {
 
             <main className="relative z-10 flex-1">
                 {/* 6–12. Cinematic 1440×900-Inspired Hero + Bento Dashboard Canvas */}
-                <section className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-10 pb-16 space-y-10">
+                <section ref={heroRef} className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-10 pb-16 space-y-10">
                     {/* Hero Top Row: Headline + Floating AI Search Card */}
-                    <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-end transition-opacity duration-500 ${isDiving ? 'opacity-0' : 'opacity-100'}`}>
+                    <motion.div
+                        style={prefersReduced ? undefined : { y: heroTopY, opacity: heroTopOpacity, scale: heroTopScale, willChange: 'transform, opacity' }}
+                        className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-end ${isDiving ? 'opacity-0 pointer-events-none' : ''}`}
+                    >
                         <div className="lg:col-span-7 space-y-5">
                             <div className="motion-blur-reveal" style={{ animationDelay: '60ms' }}>
                                 <StatusBadge tone="ai" pulse>
@@ -404,10 +434,13 @@ export default function Landing() {
                                 </form>
                             </GlassCard>
                         </div>
-                    </div>
+                    </motion.div>
 
                     {/* Bento Grid Row 1: Knowledge Graph (8) + Document Intelligence (9) + AI Chat Preview (10) */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
+                    <motion.div
+                        style={prefersReduced ? undefined : { y: bentoRow1Y, willChange: 'transform' }}
+                        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5"
+                    >
                         <div className="lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '520ms' }}>
                             <KnowledgeGraphCard />
                         </div>
@@ -421,17 +454,20 @@ export default function Landing() {
                         >
                             <AIChatPreviewCard />
                         </div>
-                    </div>
+                    </motion.div>
 
                     {/* Bento Grid Row 2: System Intelligence Card (11) + Knowledge Statistics Card (12) */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <motion.div
+                        style={prefersReduced ? undefined : { y: bentoRow2Y, willChange: 'transform' }}
+                        className="grid grid-cols-1 lg:grid-cols-12 gap-5"
+                    >
                         <div className="lg:col-span-6 motion-cinematic-enter" style={{ animationDelay: '740ms' }}>
                             <SystemIntelligenceCard healthState={healthState} summaryData={summaryData} />
                         </div>
                         <div className="lg:col-span-6 motion-cinematic-enter" style={{ animationDelay: '800ms' }}>
                             <KnowledgeStatsCard isAuthenticated={isAuthenticated} summaryData={summaryData} />
                         </div>
-                    </div>
+                    </motion.div>
                 </section>
 
                 {/* 13. Workflow Section */}
