@@ -1,23 +1,33 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import {
-    Sparkles, ArrowRight, Lock, Mail, User,
+    ArrowRight, Lock, Mail, User,
     AlertCircle, CheckCircle2, Eye, EyeOff, Loader2
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import AuthLayout from '../components/auth/AuthLayout'
 import GlassCard from '../components/ui/GlassCard'
-import ThemeSwitcher from '../components/ui/ThemeSwitcher'
 import { Button } from '../components/ui/button'
+
+const REGISTER_STEPS = [
+    '01 — Create your account',
+    '02 — Build your knowledge space',
+    '03 — Start exploring with AI',
+]
 
 export default function Register() {
     const navigate = useNavigate()
     const { register, isAuthenticated } = useAuth()
+    const prefersReduced = useReducedMotion()
 
-    const [fullName, setFullName] = useState('')
+    const [firstName, setFirstName] = useState('')
+    const [lastName, setLastName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
     const [showPassword, setShowPassword] = useState(false)
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
@@ -33,11 +43,13 @@ export default function Register() {
         setError('')
         setSuccess('')
 
-        const trimmedName = fullName.trim()
+        const trimmedFirst = firstName.trim()
+        const trimmedLast = lastName.trim()
+        const fullName = `${trimmedFirst} ${trimmedLast}`.trim()
         const trimmedEmail = email.trim()
 
-        if (trimmedName.length < 2) {
-            setError('Full name must be at least 2 characters.')
+        if (!trimmedFirst || fullName.length < 2) {
+            setError('Please enter your first and last name (at least 2 characters).')
             return
         }
         if (!trimmedEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmedEmail)) {
@@ -56,7 +68,7 @@ export default function Register() {
         setLoading(true)
         try {
             await register({
-                fullName: trimmedName,
+                fullName,
                 email: trimmedEmail,
                 password,
                 confirmPassword,
@@ -73,128 +85,177 @@ export default function Register() {
     }
 
     return (
-        <div className="relative min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col justify-center items-center px-4 py-10 overflow-hidden">
-            <div className="pointer-events-none fixed inset-0 aurora-gradient-bg animate-aurora-slow" />
+        <AuthLayout
+            heading="Build Your Knowledge Space."
+            description="Bring your documents together, discover connections and unlock intelligent answers with your personal AI assistant."
+            steps={REGISTER_STEPS}
+        >
+            <GlassCard variant="elevated" className="w-full p-7 sm:p-8 space-y-5 rounded-2xl">
+                <div>
+                    <h2 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Create Your Account</h2>
+                    <p className="text-sm text-[var(--text-secondary)] mt-1">
+                        Start building your personal AI knowledge workspace.
+                    </p>
+                </div>
 
-            <div className="fixed top-5 right-5 z-20">
-                <ThemeSwitcher compact />
-            </div>
+                <div className="relative flex items-center py-0.5">
+                    <div className="flex-grow border-t border-[var(--border-subtle)]" />
+                    <span className="mx-3 shrink-0 text-[10px] font-semibold tracking-widest uppercase text-[var(--text-muted)]">
+                        OR SIGN UP WITH EMAIL
+                    </span>
+                    <div className="flex-grow border-t border-[var(--border-subtle)]" />
+                </div>
 
-            <div className="relative z-10 w-full max-w-md flex flex-col items-center motion-cinematic-enter">
-                <Link
-                    to="/"
-                    className="flex items-center gap-2.5 font-bold text-xl tracking-tight mb-7 hover:opacity-85 transition-opacity cursor-pointer"
-                >
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#695CE7] via-[#648CFF] to-[#42D6E8] flex items-center justify-center text-white shadow-[0_4px_18px_-2px_rgba(139,124,255,0.5)]">
-                        <Sparkles size={18} />
-                    </div>
-                    RAG Assistant
-                </Link>
-
-                <GlassCard variant="elevated" className="w-full p-8 space-y-6">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
-                        <p className="text-sm text-[var(--text-secondary)] mt-1">
-                            Set up your private Personal RAG Assistant workspace.
-                        </p>
-                    </div>
-
+                <AnimatePresence mode="wait">
                     {error && (
-                        <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-300 flex items-center gap-2">
+                        <motion.div
+                            key="reg-error"
+                            initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                            className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-300 flex items-center gap-2"
+                        >
                             <AlertCircle size={15} className="shrink-0" /> {error}
-                        </div>
+                        </motion.div>
                     )}
 
                     {success && (
-                        <div className="p-3 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                        <motion.div
+                            key="reg-success"
+                            initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="p-3 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2"
+                        >
                             <CheckCircle2 size={15} className="shrink-0" /> {success}
-                        </div>
+                        </motion.div>
                     )}
+                </AnimatePresence>
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Full Name</label>
+                            <label htmlFor="reg-first-name" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                                First Name
+                            </label>
                             <div className="relative">
-                                <User size={16} className="absolute left-3 top-2.5 text-[var(--text-muted)]" />
+                                <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                                 <input
+                                    id="reg-first-name"
                                     type="text"
-                                    value={fullName}
-                                    onChange={(e) => setFullName(e.target.value)}
-                                    placeholder="Alex Morgan"
-                                    autoComplete="name"
-                                    className="aurora-input w-full pl-9 pr-3 py-2 text-sm rounded-xl"
+                                    value={firstName}
+                                    onChange={(e) => setFirstName(e.target.value)}
+                                    placeholder="Alex"
+                                    autoComplete="given-name"
+                                    className="aurora-input w-full pl-9 pr-3 py-2.5 text-sm rounded-xl"
                                 />
                             </div>
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Email Address</label>
-                            <div className="relative">
-                                <Mail size={16} className="absolute left-3 top-2.5 text-[var(--text-muted)]" />
-                                <input
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
-                                    placeholder="alex@example.com"
-                                    autoComplete="email"
-                                    className="aurora-input w-full pl-9 pr-3 py-2 text-sm rounded-xl"
-                                />
-                            </div>
+                            <label htmlFor="reg-last-name" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                                Last Name
+                            </label>
+                            <input
+                                id="reg-last-name"
+                                type="text"
+                                value={lastName}
+                                onChange={(e) => setLastName(e.target.value)}
+                                placeholder="Morgan"
+                                autoComplete="family-name"
+                                className="aurora-input w-full px-3.5 py-2.5 text-sm rounded-xl"
+                            />
                         </div>
+                    </div>
 
-                        <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Password (min 6 characters)</label>
-                            <div className="relative">
-                                <Lock size={16} className="absolute left-3 top-2.5 text-[var(--text-muted)]" />
-                                <input
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="••••••••"
-                                    autoComplete="new-password"
-                                    className="aurora-input w-full pl-9 pr-10 py-2 text-sm rounded-xl"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-2.5 top-2 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                >
-                                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                                </button>
-                            </div>
+                    <div>
+                        <label htmlFor="reg-email" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                            Email Address
+                        </label>
+                        <div className="relative">
+                            <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                            <input
+                                id="reg-email"
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="alex@example.com"
+                                autoComplete="email"
+                                className="aurora-input w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl"
+                            />
                         </div>
+                    </div>
 
-                        <div>
-                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Confirm Password</label>
-                            <div className="relative">
-                                <Lock size={16} className="absolute left-3 top-2.5 text-[var(--text-muted)]" />
-                                <input
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={confirmPassword}
-                                    onChange={(e) => setConfirmPassword(e.target.value)}
-                                    placeholder="••••••••"
-                                    autoComplete="new-password"
-                                    className="aurora-input w-full pl-9 pr-3 py-2 text-sm rounded-xl"
-                                />
-                            </div>
+                    <div>
+                        <label htmlFor="reg-password" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                            Password (min 6 characters)
+                        </label>
+                        <div className="relative">
+                            <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                            <input
+                                id="reg-password"
+                                type={showPassword ? 'text' : 'password'}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="••••••••"
+                                autoComplete="new-password"
+                                className="aurora-input w-full pl-10 pr-10 py-2.5 text-sm rounded-xl"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((v) => !v)}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
                         </div>
+                    </div>
 
+                    <div>
+                        <label htmlFor="reg-confirm-password" className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                            Confirm Password
+                        </label>
+                        <div className="relative">
+                            <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                            <input
+                                id="reg-confirm-password"
+                                type={showConfirmPassword ? 'text' : 'password'}
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                placeholder="••••••••"
+                                autoComplete="new-password"
+                                className="aurora-input w-full pl-10 pr-10 py-2.5 text-sm rounded-xl"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowConfirmPassword((v) => !v)}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                            >
+                                {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                        </div>
+                    </div>
+
+                    <motion.div
+                        whileHover={prefersReduced ? undefined : { scale: 1.01 }}
+                        whileTap={prefersReduced ? undefined : { scale: 0.99 }}
+                    >
                         <Button type="submit" variant="aurora" size="lg" disabled={loading} className="w-full">
                             {loading ? <Loader2 size={16} className="animate-spin" /> : null}
-                            {loading ? 'Creating account...' : 'Sign up'}
+                            {loading ? 'Creating Account...' : 'Create Account'}
                             {!loading && <ArrowRight size={16} />}
                         </Button>
-                    </form>
+                    </motion.div>
+                </form>
 
-                    <p className="text-xs text-center text-[var(--text-secondary)]">
-                        Already have an account?{' '}
-                        <Link to="/login" className="text-[var(--accent-primary)] font-semibold hover:underline">
-                            Log in
-                        </Link>
-                    </p>
-                </GlassCard>
-            </div>
-        </div>
+                <p className="text-xs text-center text-[var(--text-secondary)]">
+                    Already have an account?{' '}
+                    <Link to="/login" className="text-[var(--accent-primary)] font-semibold hover:underline">
+                        Sign in
+                    </Link>
+                </p>
+            </GlassCard>
+        </AuthLayout>
     )
 }
