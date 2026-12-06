@@ -82,9 +82,9 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
                             key={item.path}
                             to={item.path}
                             onClick={onCloseMobile}
-                            className={`motion-minimal-row flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium border ${
+                            className={`motion-minimal-row flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium border ${
                                 isActive
-                                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] border-[var(--accent-primary)]/30 shadow-[0_0_20px_-6px_rgba(139,124,255,0.45)]'
+                                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] border-[var(--accent-primary)]/30 shadow-[0_0_20px_-6px_rgba(155,135,255,0.45)]'
                                     : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]/70 hover:text-[var(--text-primary)]'
                             } ${isCollapsed ? 'justify-center' : ''}`}
                             title={isCollapsed ? item.label : undefined}
@@ -98,7 +98,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
 
             <div className="p-3 border-t border-[var(--border-subtle)] space-y-2">
                 {user && !isCollapsed && (
-                    <div className="px-3 py-2 rounded-xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
+                    <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
                         <p className="text-xs font-semibold truncate text-[var(--text-primary)]">{user.full_name}</p>
                         <p className="text-[11px] truncate text-[var(--text-muted)]">{user.email}</p>
                     </div>

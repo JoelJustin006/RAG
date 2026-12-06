@@ -16,7 +16,7 @@ export default function GlassCard({
     return (
         <div
             className={cn(
-                'rounded-2xl',
+                'rounded-3xl',
                 VARIANT_CLASSES[variant] || VARIANT_CLASSES.glass,
                 interactive && 'aurora-glass-interactive',
                 className

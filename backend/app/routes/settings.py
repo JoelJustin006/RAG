@@ -1,15 +1,21 @@
+import os
+import re
 import requests
 from flask import Blueprint, request, jsonify, current_app
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from sqlalchemy import func
 from passlib.hash import pbkdf2_sha256
 from ..extensions import db
 from ..models.settings import UserAccount, AppSettings
-from ..models.user import User
+from ..models.user import User, RevokedToken
 from ..models.document import Document, DocumentChunk
+from ..models.collection import Collection
+from ..models.chat import Chat
 from .auth import get_authenticated_owner_id
+from .documents import _is_safe_upload_path
 
 settings_bp = Blueprint("settings", __name__)
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _owner():
@@ -64,12 +70,25 @@ def _serialize_settings(account, settings, owner_id):
     )
     max_content_bytes = int(current_app.config.get("MAX_CONTENT_LENGTH", 26214400))
 
+    user = None
+    try:
+        uid = get_jwt_identity()
+        if uid:
+            user = User.query.get(int(uid))
+    except Exception:
+        user = None
+
     return {
         "account": {
-            "username": account.username,
-            "email": account.email,
-            "has_password": bool(account.password_hash),
-            "created_at": account.created_at.isoformat() if account.created_at else None,
+            "id": user.id if user else None,
+            "full_name": user.full_name if user else account.username,
+            "username": user.full_name if user else account.username,
+            "email": user.email if user else account.email,
+            "has_password": bool(user.password_hash if user else account.password_hash),
+            "created_at": (user.created_at if user else account.created_at).isoformat()
+            if (user.created_at if user else account.created_at)
+            else None,
+            "status": "Active",
         },
         "appearance": {
             "theme": settings.theme,
@@ -193,31 +212,37 @@ def update_account():
     account = get_or_create_account(owner_id)
     data = request.get_json(silent=True) or {}
 
-    user = User.query.get(int(get_jwt_identity()))
-    if "username" in data:
-        username = (data.get("username") or "").strip()
-        if not username:
-            return jsonify({"error": "Username cannot be empty"}), 400
-        account.username = username
-        if user:
-            user.full_name = username
+    user_id = int(get_jwt_identity())
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({"error": "User not found."}), 404
+
+    name_input = data.get("full_name") if "full_name" in data else data.get("username")
+    if name_input is not None:
+        full_name = (name_input or "").strip()
+        if len(full_name) < 2:
+            return jsonify({"error": "Full name must be at least 2 characters."}), 400
+        account.username = full_name
+        user.full_name = full_name
 
     if "email" in data:
         email = (data.get("email") or "").strip().lower()
-        if not email or "@" not in email:
-            return jsonify({"error": "Valid email is required"}), 400
-        if user and email != user.email and User.query.filter_by(email=email).first():
-            return jsonify({"error": "Email is already in use"}), 409
+        if not email or not _EMAIL_RE.match(email):
+            return jsonify({"error": "Please enter a valid email address."}), 400
+        if email != user.email and User.query.filter(User.email == email, User.id != user.id).first():
+            return jsonify({"error": "An account with this email already exists."}), 409
         account.email = email
-        if user:
-            user.email = email
+        user.email = email
 
     db.session.commit()
     return jsonify({
-        "username": account.username,
-        "email": account.email,
-        "has_password": bool(account.password_hash),
-        "created_at": account.created_at.isoformat() if account.created_at else None,
+        "id": user.id,
+        "full_name": user.full_name,
+        "username": user.full_name,
+        "email": user.email,
+        "has_password": bool(user.password_hash),
+        "created_at": user.created_at.isoformat() if user.created_at else None,
+        "status": "Active",
     }), 200
 
 
@@ -228,21 +253,87 @@ def change_password():
     account = get_or_create_account(owner_id)
     data = request.get_json(silent=True) or {}
 
+    user_id = int(get_jwt_identity())
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({"error": "User not found."}), 404
+
     current_pw = data.get("current_password") or ""
     new_pw = data.get("new_password") or ""
+    confirm_pw = data.get("confirm_new_password")
 
+    if not current_pw:
+        return jsonify({"error": "Current password is required."}), 400
     if len(new_pw) < 6:
-        return jsonify({"error": "New password must be at least 6 characters"}), 400
+        return jsonify({"error": "New password must be at least 6 characters."}), 400
+    if confirm_pw is not None and new_pw != confirm_pw:
+        return jsonify({"error": "New passwords do not match."}), 400
 
-    if account.password_hash and not pbkdf2_sha256.verify(current_pw, account.password_hash):
-        return jsonify({"error": "Current password is incorrect"}), 400
+    if not pbkdf2_sha256.verify(current_pw, user.password_hash):
+        return jsonify({"error": "Current password is incorrect."}), 401
 
-    account.password_hash = pbkdf2_sha256.hash(new_pw)
-    user = User.query.get(int(get_jwt_identity()))
-    if user:
-        user.password_hash = account.password_hash
+    hashed = pbkdf2_sha256.hash(new_pw)
+    user.password_hash = hashed
+    account.password_hash = hashed
     db.session.commit()
-    return jsonify({"message": "Password updated successfully"}), 200
+    return jsonify({"message": "Password updated successfully."}), 200
+
+
+@settings_bp.delete("/api/settings/account")
+@jwt_required()
+def delete_account():
+    user_id = int(get_jwt_identity())
+    owner_id = f"user_{user_id}"
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({"error": "User not found."}), 404
+
+    data = request.get_json(silent=True) or {}
+    current_pw = data.get("current_password") or ""
+    confirmation = (data.get("confirmation") or "").strip()
+
+    if confirmation != "DELETE":
+        return jsonify({"error": "Please type DELETE to confirm account deletion."}), 400
+    if not current_pw or not pbkdf2_sha256.verify(current_pw, user.password_hash):
+        return jsonify({"error": "Current password is incorrect."}), 401
+
+    file_paths = []
+    try:
+        docs = Document.query.filter_by(owner_id=owner_id).all()
+        for doc in docs:
+            if doc.storage_path and _is_safe_upload_path(doc.storage_path):
+                file_paths.append(doc.storage_path)
+
+        for chat in Chat.query.filter_by(owner_id=owner_id).all():
+            db.session.delete(chat)
+
+        for col in Collection.query.filter_by(owner_id=owner_id).all():
+            db.session.delete(col)
+
+        for doc in docs:
+            db.session.delete(doc)
+
+        AppSettings.query.filter_by(owner_id=owner_id).delete(synchronize_session=False)
+        UserAccount.query.filter_by(owner_id=owner_id).delete(synchronize_session=False)
+
+        jti = get_jwt().get("jti")
+        if jti and not RevokedToken.query.filter_by(jti=jti).first():
+            db.session.add(RevokedToken(jti=jti))
+
+        db.session.delete(user)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({"error": "Failed to delete account. No data was removed."}), 500
+
+    for path in file_paths:
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+    return jsonify({"message": "Account and all associated data have been permanently deleted."}), 200
 
 
 @settings_bp.post("/api/settings/ollama/test")

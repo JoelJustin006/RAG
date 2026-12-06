@@ -36,7 +36,7 @@ export function ToastProvider({ children }) {
                     return (
                         <div
                             key={t.id}
-                            className="pointer-events-auto aurora-glass-elevated rounded-xl px-4 py-3 flex items-start gap-2.5 text-xs font-medium text-[var(--text-primary)] animate-in fade-in slide-in-from-bottom-2 duration-200"
+                            className="pointer-events-auto aurora-glass-elevated rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs font-medium text-[var(--text-primary)] animate-in fade-in slide-in-from-bottom-2 duration-200"
                         >
                             <Icon size={16} className={`${iconColor} shrink-0 mt-0.5`} />
                             <span className="flex-1 leading-relaxed">{t.message}</span>

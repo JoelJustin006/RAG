@@ -240,7 +240,7 @@ export default function Chat() {
                                                     : 'aurora-glass rounded-bl-sm'
                                         }`}
                                     >
-                                        <div className={`prose prose-sm dark:prose-invert max-w-none ${msg.role === 'user' ? 'text-white prose-p:text-white' : ''} prose-pre:bg-[#0B1020] prose-pre:text-slate-100 prose-pre:border prose-pre:border-white/10 prose-pre:p-4 prose-pre:rounded-xl`}>
+                                        <div className={`prose prose-sm dark:prose-invert max-w-none ${msg.role === 'user' ? 'text-white prose-p:text-white' : ''} prose-pre:bg-[#09090B] prose-pre:text-zinc-100 prose-pre:border prose-pre:border-white/10 prose-pre:p-4 prose-pre:rounded-2xl`}>
                                             <ReactMarkdown>{msg.content}</ReactMarkdown>
                                             {msg.isStreaming && (
                                                 <span className="inline-block w-1.5 h-4 ml-1 bg-[var(--accent-cyan)] animate-pulse align-middle rounded-sm" />

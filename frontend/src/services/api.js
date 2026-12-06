@@ -115,6 +115,7 @@ export async function getSettings() { const { data } = await api.get('/settings'
 export async function updateSettings(payload) { const { data } = await api.patch('/settings', payload); return data; }
 export async function updateAccount(payload) { const { data } = await api.patch('/settings/account', payload); return data; }
 export async function changePassword(payload) { const { data } = await api.post('/settings/account/password', payload); return data; }
+export async function deleteAccount(payload) { const { data } = await api.delete('/settings/account', { data: payload }); return data; }
 export async function testOllamaConnection(ollamaUrl) { const { data } = await api.post('/settings/ollama/test', { ollama_url: ollamaUrl }); return data; }
 
 // --- Chat History Management ---

@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
     User, Palette, Cpu, Sliders, Server, Sun, Moon, Monitor,
-    RefreshCw, Loader2, Save, Terminal, HardDrive
+    RefreshCw, Save, Terminal, HardDrive, Eye, EyeOff,
+    Trash2, AlertTriangle, Pencil, X
 } from 'lucide-react'
 import {
-    getSettings, updateSettings, updateAccount, changePassword,
+    getSettings, updateSettings, updateAccount, changePassword, deleteAccount,
     testOllamaConnection, getHealth, getDbHealth
 } from '../services/api'
+import { useAuth } from '../context/AuthContext'
 import { applyTheme } from '../lib/theme'
 import GlassCard from '../components/ui/GlassCard'
 import StatusBadge from '../components/ui/StatusBadge'
@@ -23,17 +26,35 @@ const SECTIONS = [
 ]
 
 export default function Settings() {
+    const navigate = useNavigate()
+    const { updateUser, clearSession } = useAuth()
     const { notify } = useToast()
     const [activeSection, setActiveSection] = useState('account')
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
 
-    const [username, setUsername] = useState('')
+    const [fullName, setFullName] = useState('')
     const [email, setEmail] = useState('')
+    const [savedFullName, setSavedFullName] = useState('')
+    const [savedEmail, setSavedEmail] = useState('')
+    const [editingAccount, setEditingAccount] = useState(false)
+    const [accountStatus, setAccountStatus] = useState('Active')
     const [hasPassword, setHasPassword] = useState(false)
     const [accountCreatedAt, setAccountCreatedAt] = useState(null)
+
     const [currentPassword, setCurrentPassword] = useState('')
     const [newPassword, setNewPassword] = useState('')
+    const [confirmNewPassword, setConfirmNewPassword] = useState('')
+    const [showCurrentPw, setShowCurrentPw] = useState(false)
+    const [showNewPw, setShowNewPw] = useState(false)
+    const [showConfirmPw, setShowConfirmPw] = useState(false)
+
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+    const [deletePassword, setDeletePassword] = useState('')
+    const [deleteConfirmation, setDeleteConfirmation] = useState('')
+    const [showDeletePw, setShowDeletePw] = useState(false)
+    const [deletingAccount, setDeletingAccount] = useState(false)
+    const [deleteError, setDeleteError] = useState('')
 
     const [theme, setTheme] = useState('system')
 
@@ -79,8 +100,13 @@ export default function Settings() {
             setLoading(true)
             try {
                 const data = await getSettings()
-                setUsername(data.account.username)
-                setEmail(data.account.email)
+                const resolvedName = data.account.full_name || data.account.username || ''
+                const resolvedEmail = data.account.email || ''
+                setFullName(resolvedName)
+                setEmail(resolvedEmail)
+                setSavedFullName(resolvedName)
+                setSavedEmail(resolvedEmail)
+                setAccountStatus(data.account.status || 'Active')
                 setHasPassword(data.account.has_password)
                 setAccountCreatedAt(data.account.created_at)
 
@@ -115,9 +141,27 @@ export default function Settings() {
 
     const handleSaveAccount = async (e) => {
         e.preventDefault()
+        const trimmedName = fullName.trim()
+        const trimmedEmail = email.trim().toLowerCase()
+        if (trimmedName.length < 2) {
+            notify('Full name must be at least 2 characters.', 'error')
+            return
+        }
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmedEmail)) {
+            notify('Please enter a valid email address.', 'error')
+            return
+        }
         setSaving(true)
         try {
-            await updateAccount({ username, email })
+            const updated = await updateAccount({ full_name: trimmedName, email: trimmedEmail })
+            const nextName = updated.full_name || updated.username || trimmedName
+            const nextEmail = updated.email || trimmedEmail
+            setFullName(nextName)
+            setEmail(nextEmail)
+            setSavedFullName(nextName)
+            setSavedEmail(nextEmail)
+            setEditingAccount(false)
+            updateUser({ full_name: nextName, email: nextEmail })
             notify('Account details updated.', 'success')
         } catch (err) {
             notify(err.response?.data?.error || 'Failed to update account.', 'error')
@@ -126,19 +170,75 @@ export default function Settings() {
         }
     }
 
+    const handleCancelEditAccount = () => {
+        setFullName(savedFullName)
+        setEmail(savedEmail)
+        setEditingAccount(false)
+    }
+
     const handleChangePassword = async (e) => {
         e.preventDefault()
+        if (newPassword.length < 6) {
+            notify('New password must be at least 6 characters.', 'error')
+            return
+        }
+        if (newPassword !== confirmNewPassword) {
+            notify('New passwords do not match.', 'error')
+            return
+        }
         setSaving(true)
         try {
-            await changePassword({ current_password: currentPassword, new_password: newPassword })
+            await changePassword({
+                current_password: currentPassword,
+                new_password: newPassword,
+                confirm_new_password: confirmNewPassword,
+            })
             setCurrentPassword('')
             setNewPassword('')
+            setConfirmNewPassword('')
             setHasPassword(true)
             notify('Password updated successfully.', 'success')
         } catch (err) {
             notify(err.response?.data?.error || 'Failed to update password.', 'error')
         } finally {
             setSaving(false)
+        }
+    }
+
+    const handleOpenDeleteModal = () => {
+        setDeletePassword('')
+        setDeleteConfirmation('')
+        setDeleteError('')
+        setShowDeletePw(false)
+        setDeleteModalOpen(true)
+    }
+
+    const handleDeleteAccount = async (e) => {
+        e.preventDefault()
+        setDeleteError('')
+        if (deleteConfirmation.trim() !== 'DELETE') {
+            setDeleteError('Please type DELETE to confirm account deletion.')
+            return
+        }
+        if (!deletePassword) {
+            setDeleteError('Please enter your current password to verify.')
+            return
+        }
+        setDeletingAccount(true)
+        try {
+            await deleteAccount({
+                current_password: deletePassword,
+                confirmation: deleteConfirmation.trim(),
+            })
+            setDeleteModalOpen(false)
+            clearSession()
+            notify('Your account has been permanently deleted.', 'info')
+            navigate('/', { replace: true })
+        } catch (err) {
+            const msg = err.response?.data?.error || 'Failed to delete account.'
+            setDeleteError(msg)
+        } finally {
+            setDeletingAccount(false)
         }
     }
 
@@ -248,47 +348,184 @@ export default function Settings() {
                 <div className="md:col-span-9 space-y-6">
                     {activeSection === 'account' && (
                         <>
-                            <GlassCard className="p-6">
-                                <form onSubmit={handleSaveAccount} className="space-y-4">
-                                    <h2 className="text-lg font-semibold">Account Information</h2>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Username</label>
-                                            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                            <GlassCard className="p-6 space-y-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <h2 className="text-lg font-semibold">Account Information</h2>
+                                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                                            View and manage your profile details stored in PostgreSQL.
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <StatusBadge tone="ok">{accountStatus}</StatusBadge>
+                                        {!editingAccount && (
+                                            <Button
+                                                type="button"
+                                                variant="glass"
+                                                size="sm"
+                                                onClick={() => setEditingAccount(true)}
+                                            >
+                                                <Pencil size={13} /> Edit Account
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {editingAccount ? (
+                                    <form onSubmit={handleSaveAccount} className="space-y-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Full Name</label>
+                                                <input
+                                                    type="text"
+                                                    value={fullName}
+                                                    onChange={(e) => setFullName(e.target.value)}
+                                                    minLength={2}
+                                                    required
+                                                    className="aurora-input w-full px-3.5 py-2 text-sm"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Email Address</label>
+                                                <input
+                                                    type="email"
+                                                    value={email}
+                                                    onChange={(e) => setEmail(e.target.value)}
+                                                    required
+                                                    className="aurora-input w-full px-3.5 py-2 text-sm"
+                                                />
+                                            </div>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Email</label>
-                                            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                                        <div className="flex flex-wrap items-center gap-2.5">
+                                            <Button type="submit" variant="aurora" disabled={saving}>
+                                                <Save size={15} /> {saving ? 'Saving...' : 'Save Changes'}
+                                            </Button>
+                                            <Button type="button" variant="ghost" onClick={handleCancelEditAccount} disabled={saving}>
+                                                Cancel
+                                            </Button>
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                                        <div className="p-3.5 rounded-2xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
+                                            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Full Name</p>
+                                            <p className="font-medium mt-1 text-[var(--text-primary)]">{savedFullName || '—'}</p>
+                                        </div>
+                                        <div className="p-3.5 rounded-2xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
+                                            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Email Address</p>
+                                            <p className="font-medium mt-1 text-[var(--text-primary)]">{savedEmail || '—'}</p>
+                                        </div>
+                                        <div className="p-3.5 rounded-2xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
+                                            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Account Created</p>
+                                            <p className="font-medium mt-1 text-[var(--text-primary)]">
+                                                {accountCreatedAt ? new Date(accountCreatedAt).toLocaleDateString() : 'Unavailable'}
+                                            </p>
+                                        </div>
+                                        <div className="p-3.5 rounded-2xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)]">
+                                            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Password Protection</p>
+                                            <p className="font-medium mt-1 text-[var(--text-primary)]">
+                                                {hasPassword ? 'Configured' : 'Not set'}
+                                            </p>
                                         </div>
                                     </div>
-                                    <div className="text-xs text-[var(--text-muted)] flex flex-wrap gap-4 pt-1">
-                                        <span>Account Created: {accountCreatedAt ? new Date(accountCreatedAt).toLocaleDateString() : 'Local'}</span>
-                                        <span>•</span>
-                                        <span>Password Protection: {hasPassword ? 'Configured' : 'Not set'}</span>
-                                    </div>
-                                    <Button type="submit" variant="aurora" disabled={saving}>
-                                        <Save size={15} /> Save Account
-                                    </Button>
-                                </form>
+                                )}
                             </GlassCard>
 
                             <GlassCard className="p-6">
                                 <form onSubmit={handleChangePassword} className="space-y-4">
-                                    <h2 className="text-lg font-semibold">Change Password</h2>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                        {hasPassword && (
-                                            <div>
-                                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Current Password</label>
-                                                <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                                    <div>
+                                        <h2 className="text-lg font-semibold">Change Password</h2>
+                                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                                            Verify your current password before setting a new one.
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Current Password</label>
+                                            <div className="relative">
+                                                <input
+                                                    type={showCurrentPw ? 'text' : 'password'}
+                                                    value={currentPassword}
+                                                    onChange={(e) => setCurrentPassword(e.target.value)}
+                                                    required
+                                                    className="aurora-input w-full pl-3.5 pr-10 py-2 text-sm"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowCurrentPw((v) => !v)}
+                                                    aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                                >
+                                                    {showCurrentPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                                                </button>
                                             </div>
-                                        )}
+                                        </div>
                                         <div>
                                             <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">New Password (min 6 chars)</label>
-                                            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} minLength={6} required className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                                            <div className="relative">
+                                                <input
+                                                    type={showNewPw ? 'text' : 'password'}
+                                                    value={newPassword}
+                                                    onChange={(e) => setNewPassword(e.target.value)}
+                                                    minLength={6}
+                                                    required
+                                                    className="aurora-input w-full pl-3.5 pr-10 py-2 text-sm"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowNewPw((v) => !v)}
+                                                    aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                                >
+                                                    {showNewPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Confirm New Password</label>
+                                            <div className="relative">
+                                                <input
+                                                    type={showConfirmPw ? 'text' : 'password'}
+                                                    value={confirmNewPassword}
+                                                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                                                    minLength={6}
+                                                    required
+                                                    className="aurora-input w-full pl-3.5 pr-10 py-2 text-sm"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowConfirmPw((v) => !v)}
+                                                    aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                                >
+                                                    {showConfirmPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                     <Button type="submit" variant="glass" disabled={saving}>Update Password</Button>
                                 </form>
+                            </GlassCard>
+
+                            <GlassCard className="p-6 border-rose-500/25">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div className="space-y-1">
+                                        <h2 className="text-lg font-semibold text-rose-500 dark:text-rose-400 flex items-center gap-2">
+                                            <AlertTriangle size={18} /> Danger Zone
+                                        </h2>
+                                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed max-w-xl">
+                                            Permanently delete your account along with all uploaded documents, vector embeddings, collections, conversations, and settings.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="destructive"
+                                        onClick={handleOpenDeleteModal}
+                                        className="shrink-0"
+                                    >
+                                        <Trash2 size={15} /> Delete Account
+                                    </Button>
+                                </div>
                             </GlassCard>
                         </>
                     )}
@@ -421,7 +658,7 @@ export default function Settings() {
                                     <h4 className="text-xs font-semibold text-[var(--text-muted)] flex items-center gap-1.5 uppercase tracking-wide">
                                         <Terminal size={13} /> Model Setup Instructions
                                     </h4>
-                                    <pre className="text-xs p-3.5 rounded-xl bg-[#0B1020] text-slate-100 border border-white/10 overflow-x-auto">
+                                    <pre className="text-xs p-3.5 rounded-2xl bg-[#09090B] text-zinc-100 border border-white/10 overflow-x-auto">
 {`ollama serve
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text`}
@@ -536,6 +773,101 @@ ollama pull nomic-embed-text`}
                     )}
                 </div>
             </div>
+
+            {deleteModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+                    <GlassCard variant="elevated" className="w-full max-w-md p-6 space-y-5 border-rose-500/30 motion-cinematic-enter">
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-500 shrink-0">
+                                    <AlertTriangle size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="text-lg font-semibold text-[var(--text-primary)]">Delete your account?</h3>
+                                    <p className="text-xs text-rose-500 dark:text-rose-400 font-medium">Permanent &amp; irreversible action</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setDeleteModalOpen(false)}
+                                disabled={deletingAccount}
+                                aria-label="Close modal"
+                                className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-secondary)] cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                            Deleting your account may permanently remove your account information, documents, collections, conversations, embeddings and associated personal data. This action may not be reversible.
+                        </p>
+
+                        <form onSubmit={handleDeleteAccount} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                                    Type <span className="font-mono font-semibold text-[var(--text-primary)]">DELETE</span> to confirm
+                                </label>
+                                <input
+                                    type="text"
+                                    value={deleteConfirmation}
+                                    onChange={(e) => setDeleteConfirmation(e.target.value)}
+                                    placeholder="DELETE"
+                                    required
+                                    className="aurora-input w-full px-3.5 py-2 text-sm"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                                    Current Password
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        type={showDeletePw ? 'text' : 'password'}
+                                        value={deletePassword}
+                                        onChange={(e) => setDeletePassword(e.target.value)}
+                                        placeholder="Enter your password"
+                                        required
+                                        className="aurora-input w-full pl-3.5 pr-10 py-2 text-sm"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowDeletePw((v) => !v)}
+                                        aria-label={showDeletePw ? 'Hide password' : 'Show password'}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                    >
+                                        {showDeletePw ? <EyeOff size={15} /> : <Eye size={15} />}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {deleteError && (
+                                <div className="p-3 rounded-2xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-500 dark:text-rose-300">
+                                    {deleteError}
+                                </div>
+                            )}
+
+                            <div className="flex items-center justify-end gap-2.5 pt-1">
+                                <Button
+                                    type="button"
+                                    variant="glass"
+                                    onClick={() => setDeleteModalOpen(false)}
+                                    disabled={deletingAccount}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    variant="destructive"
+                                    disabled={deletingAccount || deleteConfirmation.trim() !== 'DELETE' || !deletePassword}
+                                >
+                                    <Trash2 size={14} /> {deletingAccount ? 'Deleting...' : 'Permanently Delete'}
+                                </Button>
+                            </div>
+                        </form>
+                    </GlassCard>
+                </div>
+            )}
         </div>
     )
 }

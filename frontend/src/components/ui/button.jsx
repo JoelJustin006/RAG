@@ -3,14 +3,14 @@ import { cva } from "class-variance-authority"
 import { cn } from "../../lib/utils"
 
 const buttonVariants = cva(
-  "btn-floating group/button inline-flex shrink-0 items-center justify-center rounded-xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap outline-none select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-main)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "btn-floating group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap outline-none select-none cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-main)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-[var(--accent-primary)] text-white shadow-[0_6px_20px_-4px_rgba(139,124,255,0.45)] hover:shadow-[0_10px_26px_-4px_rgba(139,124,255,0.6)] hover:brightness-110",
+          "bg-[var(--accent-primary)] text-white shadow-[0_8px_22px_-4px_rgba(155,135,255,0.45)] hover:shadow-[0_12px_28px_-4px_rgba(155,135,255,0.6)] hover:brightness-110",
         aurora:
-          "bg-gradient-to-r from-[#695CE7] via-[#648CFF] to-[#42D6E8] text-white shadow-[0_8px_24px_-4px_rgba(139,124,255,0.5)] hover:shadow-[0_12px_30px_-4px_rgba(66,214,232,0.55)] hover:brightness-105",
+          "bg-gradient-to-r from-[#7C6BFF] via-[#9B87FF] to-[#43D9E8] text-white shadow-[0_8px_26px_-4px_rgba(155,135,255,0.5)] hover:shadow-[0_12px_32px_-4px_rgba(67,217,232,0.55)] hover:brightness-105",
         glass:
           "aurora-glass text-[var(--text-primary)] hover:border-[var(--border-hover)] hover:shadow-[var(--glass-shadow-hover)]",
         outline:
@@ -25,11 +25,11 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-9 gap-2 px-4",
-        xs: "h-7 gap-1 rounded-lg px-2.5 text-xs",
-        sm: "h-8 gap-1.5 rounded-lg px-3 text-xs",
+        xs: "h-7 gap-1 rounded-full px-3 text-xs",
+        sm: "h-8 gap-1.5 rounded-full px-3.5 text-xs",
         lg: "h-11 gap-2 px-6 text-sm font-semibold",
         icon: "size-9",
-        "icon-sm": "size-8 rounded-lg",
+        "icon-sm": "size-8 rounded-full",
       },
     },
     defaultVariants: {

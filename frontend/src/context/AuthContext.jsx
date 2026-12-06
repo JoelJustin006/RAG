@@ -60,6 +60,15 @@ export function AuthProvider({ children }) {
         return data.user
     }
 
+    const clearSession = useCallback(() => {
+        clearAuthToken()
+        setUser(null)
+    }, [])
+
+    const updateUser = useCallback((nextUser) => {
+        setUser((prev) => (prev ? { ...prev, ...nextUser } : nextUser))
+    }, [])
+
     const logout = async () => {
         try {
             if (getAuthToken()) {
@@ -68,8 +77,7 @@ export function AuthProvider({ children }) {
         } catch {
             // ignore network/already-expired errors during logout
         } finally {
-            clearAuthToken()
-            setUser(null)
+            clearSession()
         }
     }
 
@@ -81,6 +89,8 @@ export function AuthProvider({ children }) {
             login,
             register,
             logout,
+            updateUser,
+            clearSession,
         }}>
             {children}
         </AuthContext.Provider>
