@@ -59,7 +59,9 @@ export default function Register() {
                 confirmPassword,
             })
             setSuccess('Account created! Redirecting to your workspace...')
-            setTimeout(() => navigate('/dashboard', { replace: true }), 400)
+            const pending = sessionStorage.getItem('rag_pending_question')
+            const target = pending ? `/chat?q=${encodeURIComponent(pending)}` : '/dashboard'
+            setTimeout(() => navigate(target, { replace: true }), 400)
         } catch (err) {
             setError(err.response?.data?.error || 'Failed to create account.')
         } finally {

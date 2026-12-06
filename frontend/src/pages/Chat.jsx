@@ -62,6 +62,11 @@ export default function Chat() {
             setSelectedCollectionId(colParam)
             setSelectedDocId('')
         }
+        const prefill = searchParams.get('q') || sessionStorage.getItem('rag_pending_question')
+        if (prefill) {
+            setInput(prefill)
+            sessionStorage.removeItem('rag_pending_question')
+        }
     }, [searchParams])
 
     // Auto-scroll

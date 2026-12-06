@@ -54,6 +54,7 @@ export async function getCurrentUser() { const { data } = await api.get('/auth/m
 // --- Health Checks & Dashboard ---
 export async function getHealth() { const { data } = await api.get('/health'); return data; }
 export async function getDbHealth() { const { data } = await api.get('/health/db'); return data; }
+export async function getSystemHealth() { const { data } = await api.get('/health/system'); return data; }
 export async function getDashboardSummary() { const { data } = await api.get('/dashboard/summary'); return data; }
 
 // --- Documents ---
