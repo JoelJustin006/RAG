@@ -9,6 +9,10 @@ import {
     getDocuments, summarizeDocument, generateQuiz,
     generateFlashcards, studyAssist, compareDocuments
 } from '../services/api'
+import GlassCard from '../components/ui/GlassCard'
+import StatusBadge from '../components/ui/StatusBadge'
+import { Button } from '../components/ui/button'
+import EmptyState from '../components/ui/EmptyState'
 
 const TABS = [
     { id: 'summarizer', label: 'Summarizer', icon: FileText },
@@ -23,7 +27,6 @@ export default function AITools() {
     const [documents, setDocuments] = useState([])
     const [selectedDocId, setSelectedDocId] = useState('')
 
-    // Quiz performance history persisted in localStorage
     const [quizHistory, setQuizHistory] = useState(() => {
         try {
             return JSON.parse(localStorage.getItem('rag_quiz_history') || '[]')
@@ -52,39 +55,37 @@ export default function AITools() {
     }
 
     return (
-        <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-300">
+        <div className="max-w-6xl mx-auto space-y-6 motion-cinematic-enter">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">AI Tools</h1>
-                <p className="text-slate-500 dark:text-zinc-400 mt-1">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">AI Tools</h1>
+                <p className="text-[var(--text-secondary)] mt-1 text-sm">
                     Grounded study, summarization, quiz, flashcard, and document comparison tools powered by Ollama.
                 </p>
             </div>
 
-            {/* Tool Tabs */}
-            <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
+            <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
                 {TABS.map(tab => {
                     const Icon = tab.icon
                     const active = activeTab === tab.id
                     return (
-                        <button
+                        <Button
                             key={tab.id}
+                            variant={active ? 'aurora' : 'glass'}
+                            size="sm"
                             onClick={() => setActiveTab(tab.id)}
-                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${active
-                                ? 'bg-indigo-600 text-white shadow-sm'
-                                : 'bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-indigo-300'
-                            }`}
                         >
-                            <Icon size={16} /> {tab.label}
-                        </button>
+                            <Icon size={15} /> {tab.label}
+                        </Button>
                     )
                 })}
             </div>
 
             {documents.length === 0 ? (
-                <div className="text-center py-16 bg-white dark:bg-zinc-950 rounded-2xl border border-slate-200 dark:border-zinc-800">
-                    <Sparkles className="w-10 h-10 mx-auto text-indigo-500 opacity-50 mb-3" />
-                    <p className="text-sm text-slate-500">Upload and index at least one document in the Documents tab to use AI Tools.</p>
-                </div>
+                <EmptyState
+                    icon={Sparkles}
+                    title="No indexed documents available"
+                    description="Upload and index at least one document in the Documents tab to use AI Tools."
+                />
             ) : (
                 <>
                     {activeTab === 'summarizer' && (
@@ -127,15 +128,15 @@ function CitationBadges({ citations }) {
         }
     }
     return (
-        <div className="mt-4 pt-3 border-t border-slate-200 dark:border-zinc-800">
-            <p className="text-xs font-semibold text-slate-500 mb-2 flex items-center gap-1">
+        <div className="mt-4 pt-3 border-t border-[var(--border-subtle)]">
+            <p className="text-xs font-semibold text-[var(--text-muted)] mb-2 flex items-center gap-1">
                 <BookOpen size={12} /> Grounded Sources
             </p>
             <div className="flex flex-wrap gap-1.5">
                 {unique.map((c, i) => (
-                    <span key={i} className="text-xs px-2.5 py-1 rounded-md bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300">
+                    <StatusBadge key={i} tone="ai" dot={false}>
                         {c.document_name}{c.page_number ? ` • Page ${c.page_number}` : ''}
-                    </span>
+                    </StatusBadge>
                 ))}
             </div>
         </div>
@@ -175,62 +176,64 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <form onSubmit={handleRun} className="lg:col-span-4 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4 h-fit">
-                <h2 className="font-semibold text-base">Document Summarizer</h2>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Document</label>
-                    <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
-                    </select>
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Scope</label>
-                    <select value={scope} onChange={(e) => setScope(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        <option value="complete">Complete Document</option>
-                        <option value="pages">Selected Pages</option>
-                        <option value="section">Individual Section / Topic</option>
-                    </select>
-                </div>
-                {scope === 'pages' && (
-                    <div className="grid grid-cols-2 gap-2">
-                        <div>
-                            <label className="block text-xs text-slate-500 mb-1">From Page</label>
-                            <input type="number" min="1" value={pageStart} onChange={(e) => setPageStart(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
-                        </div>
-                        <div>
-                            <label className="block text-xs text-slate-500 mb-1">To Page</label>
-                            <input type="number" min="1" value={pageEnd} onChange={(e) => setPageEnd(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
-                        </div>
-                    </div>
-                )}
-                {scope === 'section' && (
+            <GlassCard className="lg:col-span-4 p-5 h-fit">
+                <form onSubmit={handleRun} className="space-y-4">
+                    <h2 className="font-semibold text-base">Document Summarizer</h2>
                     <div>
-                        <label className="block text-xs text-slate-500 mb-1">Section / Topic</label>
-                        <input type="text" value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} placeholder="e.g., Computer Networks Module 1" className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" required />
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        </select>
                     </div>
-                )}
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Summary Format</label>
-                    <select value={style} onChange={(e) => setStyle(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        <option value="short">Short Summary</option>
-                        <option value="detailed">Detailed Summary</option>
-                        <option value="bullets">Bullet-Point Summary</option>
-                    </select>
-                </div>
-                <button type="submit" disabled={loading} className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-xl flex items-center justify-center gap-2">
-                    {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                    {loading ? 'Summarizing...' : 'Generate Summary'}
-                </button>
-            </form>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Scope</label>
+                        <select value={scope} onChange={(e) => setScope(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            <option value="complete">Complete Document</option>
+                            <option value="pages">Selected Pages</option>
+                            <option value="section">Individual Section / Topic</option>
+                        </select>
+                    </div>
+                    {scope === 'pages' && (
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="block text-xs text-[var(--text-muted)] mb-1">From Page</label>
+                                <input type="number" min="1" value={pageStart} onChange={(e) => setPageStart(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                            </div>
+                            <div>
+                                <label className="block text-xs text-[var(--text-muted)] mb-1">To Page</label>
+                                <input type="number" min="1" value={pageEnd} onChange={(e) => setPageEnd(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                            </div>
+                        </div>
+                    )}
+                    {scope === 'section' && (
+                        <div>
+                            <label className="block text-xs text-[var(--text-muted)] mb-1">Section / Topic</label>
+                            <input type="text" value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} placeholder="e.g., Computer Networks Module 1" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" required />
+                        </div>
+                    )}
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Summary Format</label>
+                        <select value={style} onChange={(e) => setStyle(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            <option value="short">Short Summary</option>
+                            <option value="detailed">Detailed Summary</option>
+                            <option value="bullets">Bullet-Point Summary</option>
+                        </select>
+                    </div>
+                    <Button type="submit" variant="aurora" disabled={loading} className="w-full">
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                        {loading ? 'Summarizing...' : 'Generate Summary'}
+                    </Button>
+                </form>
+            </GlassCard>
 
-            <div className="lg:col-span-8 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-6">
-                {error && <div className="text-sm text-red-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            <GlassCard className="lg:col-span-8 p-6">
+                {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
                 {!result && !loading && !error && (
-                    <p className="text-sm text-slate-500 text-center py-16">Choose your summary options and click Generate Summary.</p>
+                    <p className="text-sm text-[var(--text-muted)] text-center py-16">Choose your summary options and click Generate Summary.</p>
                 )}
                 {loading && (
-                    <div className="flex items-center justify-center py-16 text-slate-500 gap-2 text-sm">
-                        <Loader2 size={18} className="animate-spin text-indigo-500" /> Generating grounded summary with Ollama...
+                    <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
+                        <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Generating grounded summary with Ollama...
                     </div>
                 )}
                 {result && !loading && (
@@ -241,7 +244,7 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
                         <CitationBadges citations={result.citations} />
                     </div>
                 )}
-            </div>
+            </GlassCard>
         </div>
     )
 }
@@ -288,69 +291,63 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
 
     return (
         <div className="space-y-6">
-            <form onSubmit={handleGenerate} className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Document</label>
-                    <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
-                    </select>
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Difficulty</label>
-                    <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        <option value="easy">Easy</option>
-                        <option value="medium">Medium</option>
-                        <option value="hard">Hard</option>
-                    </select>
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Questions</label>
-                    <input type="number" min="1" max="10" value={numQuestions} onChange={(e) => setNumQuestions(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Topic (optional)</label>
-                    <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="All topics" className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
-                </div>
-                <button type="submit" disabled={loading} className="py-2 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2">
-                    {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                    {loading ? 'Generating...' : 'Generate Quiz'}
-                </button>
-            </form>
+            <GlassCard className="p-5">
+                <form onSubmit={handleGenerate} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Difficulty</label>
+                        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            <option value="easy">Easy</option>
+                            <option value="medium">Medium</option>
+                            <option value="hard">Hard</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Questions</label>
+                        <input type="number" min="1" max="10" value={numQuestions} onChange={(e) => setNumQuestions(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Topic (optional)</label>
+                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="All topics" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                    </div>
+                    <Button type="submit" variant="aurora" disabled={loading}>
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                        {loading ? 'Generating...' : 'Generate Quiz'}
+                    </Button>
+                </form>
+            </GlassCard>
 
-            {error && <div className="text-sm text-red-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
 
             {quiz && (
                 <div className="space-y-4">
                     {submitted && (
-                        <div className="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-900 flex items-center justify-between">
-                            <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 font-semibold">
-                                <Award size={20} /> Score: {score} / {quiz.questions.length} ({Math.round((score / quiz.questions.length) * 100)}%)
-                            </div>
-                        </div>
+                        <GlassCard variant="elevated" className="p-4 border-[var(--accent-primary)]/40 flex items-center gap-2 text-[var(--accent-primary)] font-semibold">
+                            <Award size={20} /> Score: {score} / {quiz.questions.length} ({Math.round((score / quiz.questions.length) * 100)}%)
+                        </GlassCard>
                     )}
 
                     {quiz.questions.map((q, qIdx) => (
-                        <div key={qIdx} className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
+                        <GlassCard key={qIdx} className="p-5 space-y-3">
                             <div className="flex items-start justify-between gap-2">
-                                <p className="font-medium text-sm text-slate-900 dark:text-zinc-100">
-                                    {qIdx + 1}. {q.question}
-                                </p>
-                                {q.page_number && (
-                                    <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-900 text-slate-500 shrink-0">
-                                        Page {q.page_number}
-                                    </span>
-                                )}
+                                <p className="font-medium text-sm">{qIdx + 1}. {q.question}</p>
+                                {q.page_number && <StatusBadge tone="neutral" dot={false}>Page {q.page_number}</StatusBadge>}
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 {(q.options || []).map((opt, oIdx) => {
                                     const selected = answers[qIdx] === oIdx
                                     const isCorrect = q.correct_index === oIdx
-                                    let cls = 'border-slate-200 dark:border-zinc-800 hover:border-indigo-400'
+                                    let cls = 'border-[var(--border-subtle)] hover:border-[var(--border-hover)] bg-[var(--surface-secondary)]/45'
                                     if (submitted) {
-                                        if (isCorrect) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                        else if (selected) cls = 'border-red-500 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300'
+                                        if (isCorrect) cls = 'border-emerald-500 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                        else if (selected) cls = 'border-rose-500 bg-rose-500/12 text-rose-700 dark:text-rose-300'
                                     } else if (selected) {
-                                        cls = 'border-indigo-600 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                                        cls = 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
                                     }
                                     return (
                                         <button
@@ -358,30 +355,27 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
                                             type="button"
                                             disabled={submitted}
                                             onClick={() => setAnswers(prev => ({ ...prev, [qIdx]: oIdx }))}
-                                            className={`text-left px-3.5 py-2.5 text-sm rounded-xl border transition-colors flex items-center justify-between gap-2 ${cls}`}
+                                            className={`btn-floating text-left px-3.5 py-2.5 text-sm rounded-xl border flex items-center justify-between gap-2 cursor-pointer ${cls}`}
                                         >
                                             <span>{opt}</span>
                                             {submitted && isCorrect && <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />}
-                                            {submitted && selected && !isCorrect && <XCircle size={16} className="text-red-500 shrink-0" />}
+                                            {submitted && selected && !isCorrect && <XCircle size={16} className="text-rose-500 shrink-0" />}
                                         </button>
                                     )
                                 })}
                             </div>
                             {submitted && q.explanation && (
-                                <p className="text-xs text-slate-600 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-900 p-3 rounded-lg">
+                                <p className="text-xs text-[var(--text-secondary)] bg-[var(--surface-secondary)] p-3 rounded-xl">
                                     <strong>Explanation:</strong> {q.explanation}
                                 </p>
                             )}
-                        </div>
+                        </GlassCard>
                     ))}
 
                     {!submitted && quiz.questions.length > 0 && (
-                        <button
-                            onClick={handleSubmitQuiz}
-                            className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-xl"
-                        >
+                        <Button variant="aurora" size="lg" onClick={handleSubmitQuiz}>
                             Submit & Calculate Score
-                        </button>
+                        </Button>
                     )}
                 </div>
             )}
@@ -435,67 +429,69 @@ function FlashcardTool({ documents, selectedDocId, setSelectedDocId }) {
 
     return (
         <div className="space-y-6">
-            <form onSubmit={handleGenerate} className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Document</label>
-                    <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
-                    </select>
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Number of Cards</label>
-                    <input type="number" min="1" max="12" value={numCards} onChange={(e) => setNumCards(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Topic (optional)</label>
-                    <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="All topics" className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
-                </div>
-                <button type="submit" disabled={loading} className="py-2 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2">
-                    {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                    {loading ? 'Generating...' : 'Generate Flashcards'}
-                </button>
-            </form>
+            <GlassCard className="p-5">
+                <form onSubmit={handleGenerate} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Number of Cards</label>
+                        <input type="number" min="1" max="12" value={numCards} onChange={(e) => setNumCards(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Topic (optional)</label>
+                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="All topics" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                    </div>
+                    <Button type="submit" variant="aurora" disabled={loading}>
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                        {loading ? 'Generating...' : 'Generate Flashcards'}
+                    </Button>
+                </form>
+            </GlassCard>
 
-            {error && <div className="text-sm text-red-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
 
             {current && (
                 <div className="max-w-2xl mx-auto space-y-4">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
+                    <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                         <span>Card {index + 1} of {cards.length}</span>
                         <span>Study Progress: {reviewed.size} / {cards.length} reviewed</span>
                     </div>
-                    <div className="h-2 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
-                        <div className="h-full bg-indigo-600 transition-all" style={{ width: `${(reviewed.size / cards.length) * 100}%` }} />
+                    <div className="h-2 bg-[var(--surface-secondary)] rounded-full overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-[#695CE7] to-[#42D6E8] transition-all" style={{ width: `${(reviewed.size / cards.length) * 100}%` }} />
                     </div>
 
-                    <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-8 min-h-[240px] flex flex-col justify-between shadow-sm">
-                        <div className="flex items-center justify-between text-xs text-slate-400 mb-4">
+                    <GlassCard variant="elevated" className="p-8 min-h-[250px] flex flex-col justify-between">
+                        <div className="flex items-center justify-between text-xs text-[var(--text-muted)] mb-4">
                             <span>{current.source_document || deck.document_name}</span>
-                            {current.page_number && <span>Page {current.page_number}</span>}
+                            {current.page_number && <StatusBadge tone="ai" dot={false}>Page {current.page_number}</StatusBadge>}
                         </div>
 
                         <div className="my-auto text-center space-y-4">
-                            <p className="text-lg font-semibold text-slate-900 dark:text-zinc-100">{current.question}</p>
+                            <p className="text-lg font-semibold">{current.question}</p>
                             {revealed ? (
-                                <div className="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-900 text-sm text-slate-800 dark:text-zinc-200">
+                                <div className="p-4 rounded-xl bg-[var(--accent-primary)]/12 border border-[var(--accent-primary)]/25 text-sm">
                                     {current.answer}
                                 </div>
                             ) : (
-                                <button onClick={handleReveal} className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl">
+                                <Button variant="aurora" onClick={handleReveal}>
                                     <Eye size={16} /> Reveal Answer
-                                </button>
+                                </Button>
                             )}
                         </div>
 
-                        <div className="flex items-center justify-between pt-6 mt-6 border-t border-slate-100 dark:border-zinc-800">
-                            <button onClick={() => goTo(Math.max(0, index - 1))} disabled={index === 0} className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 disabled:opacity-40">
+                        <div className="flex items-center justify-between pt-6 mt-6 border-t border-[var(--border-subtle)]">
+                            <Button variant="glass" size="sm" onClick={() => goTo(Math.max(0, index - 1))} disabled={index === 0}>
                                 <ChevronLeft size={14} /> Previous
-                            </button>
-                            <button onClick={() => goTo(Math.min(cards.length - 1, index + 1))} disabled={index >= cards.length - 1} className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 disabled:opacity-40">
+                            </Button>
+                            <Button variant="glass" size="sm" onClick={() => goTo(Math.min(cards.length - 1, index + 1))} disabled={index >= cards.length - 1}>
                                 Next <ChevronRight size={14} />
-                            </button>
+                            </Button>
                         </div>
-                    </div>
+                    </GlassCard>
                 </div>
             )}
         </div>
@@ -541,78 +537,75 @@ function StudyModeTool({ documents, selectedDocId, setSelectedDocId, quizHistory
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-4 space-y-4">
-                <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+                <GlassCard className="p-5 space-y-4">
                     <h2 className="font-semibold text-base">Interactive Study Mode</h2>
                     <div>
-                        <label className="block text-xs font-medium text-slate-500 mb-1">Document</label>
-                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
                             {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-500 mb-1">Topic / Concept (optional)</label>
-                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g., Context-Free Grammars" className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg" />
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Topic / Concept (optional)</label>
+                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g., Context-Free Grammars" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                     </div>
                     <div className="grid grid-cols-1 gap-2">
-                        <button onClick={() => { setAction('ask_me'); handleRun('ask_me', false) }} disabled={loading} className="py-2 px-3 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">
+                        <Button variant="aurora" size="sm" onClick={() => { setAction('ask_me'); handleRun('ask_me', false) }} disabled={loading}>
                             Ask Me a Question
-                        </button>
-                        <button onClick={() => { setAction('explain'); handleRun('explain', false) }} disabled={loading} className="py-2 px-3 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-900">
+                        </Button>
+                        <Button variant="glass" size="sm" onClick={() => { setAction('explain'); handleRun('explain', false) }} disabled={loading}>
                             Explain Concept
-                        </button>
-                        <button onClick={() => { setAction('revision_notes'); handleRun('revision_notes', false) }} disabled={loading} className="py-2 px-3 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-900">
+                        </Button>
+                        <Button variant="glass" size="sm" onClick={() => { setAction('revision_notes'); handleRun('revision_notes', false) }} disabled={loading}>
                             Generate Revision Notes
-                        </button>
+                        </Button>
                     </div>
-                    <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 flex gap-2">
-                        <button onClick={onOpenQuiz} className="flex-1 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-zinc-900 hover:bg-indigo-50 hover:text-indigo-600">
-                            Practice Quiz
-                        </button>
-                        <button onClick={onOpenFlashcards} className="flex-1 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-zinc-900 hover:bg-indigo-50 hover:text-indigo-600">
-                            Flashcards
-                        </button>
+                    <div className="pt-3 border-t border-[var(--border-subtle)] flex gap-2">
+                        <Button variant="outline" size="xs" className="flex-1" onClick={onOpenQuiz}>Practice Quiz</Button>
+                        <Button variant="outline" size="xs" className="flex-1" onClick={onOpenFlashcards}>Flashcards</Button>
                     </div>
-                </div>
+                </GlassCard>
 
-                {/* Quiz Performance Tracker */}
-                <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3">
-                    <h3 className="font-semibold text-sm flex items-center gap-2"><Award size={16} className="text-indigo-500" /> Quiz Performance</h3>
+                <GlassCard className="p-5 space-y-3">
+                    <h3 className="font-semibold text-sm flex items-center gap-2">
+                        <Award size={16} className="text-[var(--accent-cyan)]" /> Quiz Performance
+                    </h3>
                     {quizHistory.length === 0 ? (
-                        <p className="text-xs text-slate-500">Complete a practice quiz to track your score history.</p>
+                        <p className="text-xs text-[var(--text-muted)]">Complete a practice quiz to track your score history.</p>
                     ) : (
                         <>
                             <div className="grid grid-cols-2 gap-2 text-xs">
-                                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-zinc-900">
-                                    <p className="text-slate-400">Quizzes Taken</p>
+                                <div className="p-2.5 rounded-xl bg-[var(--surface-secondary)]">
+                                    <p className="text-[var(--text-muted)]">Quizzes Taken</p>
                                     <p className="font-semibold text-base">{quizHistory.length}</p>
                                 </div>
-                                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-zinc-900">
-                                    <p className="text-slate-400">Average Score</p>
+                                <div className="p-2.5 rounded-xl bg-[var(--surface-secondary)]">
+                                    <p className="text-[var(--text-muted)]">Average Score</p>
                                     <p className="font-semibold text-base">{avgPct}%</p>
                                 </div>
                             </div>
                             <div className="space-y-1.5 max-h-36 overflow-y-auto">
                                 {quizHistory.slice(0, 5).map((q, i) => (
-                                    <div key={i} className="flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400">
+                                    <div key={i} className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
                                         <span className="truncate max-w-[160px]">{q.docName}</span>
-                                        <span className="font-medium text-indigo-600">{q.score}/{q.total} ({q.pct}%)</span>
+                                        <span className="font-medium text-[var(--accent-primary)]">{q.score}/{q.total} ({q.pct}%)</span>
                                     </div>
                                 ))}
                             </div>
                         </>
                     )}
-                </div>
+                </GlassCard>
             </div>
 
-            <div className="lg:col-span-8 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
-                {error && <div className="text-sm text-red-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            <GlassCard className="lg:col-span-8 p-6 space-y-4">
+                {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
                 {loading && (
-                    <div className="flex items-center justify-center py-16 text-slate-500 gap-2 text-sm">
-                        <Loader2 size={18} className="animate-spin text-indigo-500" /> Preparing study material...
+                    <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
+                        <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Preparing study material...
                     </div>
                 )}
                 {!result && !loading && !error && (
-                    <p className="text-sm text-slate-500 text-center py-16">Select a study action on the left to begin.</p>
+                    <p className="text-sm text-[var(--text-muted)] text-center py-16">Select a study action on the left to begin.</p>
                 )}
                 {result && !loading && (
                     <>
@@ -621,28 +614,24 @@ function StudyModeTool({ documents, selectedDocId, setSelectedDocId, quizHistory
                         </div>
 
                         {action === 'ask_me' && askedQuestion && (
-                            <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-2">
-                                <label className="block text-xs font-medium text-slate-500">Your Answer</label>
+                            <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
+                                <label className="block text-xs font-medium text-[var(--text-secondary)]">Your Answer</label>
                                 <textarea
                                     rows={3}
                                     value={userAnswer}
                                     onChange={(e) => setUserAnswer(e.target.value)}
                                     placeholder="Type your answer to check it against the document..."
-                                    className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl"
+                                    className="aurora-input w-full px-3 py-2 text-sm rounded-xl"
                                 />
-                                <button
-                                    onClick={() => handleRun('ask_me', true)}
-                                    disabled={!userAnswer.trim() || loading}
-                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-medium rounded-lg"
-                                >
+                                <Button variant="aurora" size="sm" onClick={() => handleRun('ask_me', true)} disabled={!userAnswer.trim() || loading}>
                                     Check My Answer
-                                </button>
+                                </Button>
                             </div>
                         )}
                         <CitationBadges citations={result.citations} />
                     </>
                 )}
-            </div>
+            </GlassCard>
         </div>
     )
 }
@@ -673,43 +662,46 @@ function CompareTool({ documents }) {
 
     if (documents.length < 2) {
         return (
-            <div className="text-center py-14 bg-white dark:bg-zinc-950 rounded-2xl border border-slate-200 dark:border-zinc-800">
-                <GitCompare className="w-10 h-10 mx-auto text-slate-300 mb-3" />
-                <p className="text-sm text-slate-500">Upload and index at least 2 documents to compare them side by side.</p>
-            </div>
+            <EmptyState
+                icon={GitCompare}
+                title="Need at least 2 indexed documents"
+                description="Upload and index at least two documents to compare them side by side."
+            />
         )
     }
 
     return (
         <div className="space-y-6">
-            <form onSubmit={handleCompare} className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Document A</label>
-                    <select value={doc1} onChange={(e) => setDoc1(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
-                    </select>
-                </div>
-                <div>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">Document B</label>
-                    <select value={doc2} onChange={(e) => setDoc2(e.target.value)} className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg">
-                        {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
-                    </select>
-                </div>
-                <button type="submit" disabled={loading || doc1 === doc2} className="py-2 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2">
-                    {loading ? <Loader2 size={16} className="animate-spin" /> : <GitCompare size={16} />}
-                    {loading ? 'Comparing...' : 'Compare Documents'}
-                </button>
-            </form>
+            <GlassCard className="p-5">
+                <form onSubmit={handleCompare} className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document A</label>
+                        <select value={doc1} onChange={(e) => setDoc1(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document B</label>
+                        <select value={doc2} onChange={(e) => setDoc2(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        </select>
+                    </div>
+                    <Button type="submit" variant="aurora" disabled={loading || doc1 === doc2}>
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <GitCompare size={16} />}
+                        {loading ? 'Comparing...' : 'Compare Documents'}
+                    </Button>
+                </form>
+            </GlassCard>
 
-            {error && <div className="text-sm text-red-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
 
             {result && (
-                <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-6">
+                <GlassCard className="p-6">
                     <div className="prose prose-sm dark:prose-invert max-w-none">
                         <ReactMarkdown>{result.comparison}</ReactMarkdown>
                     </div>
                     <CitationBadges citations={result.citations} />
-                </div>
+                </GlassCard>
             )}
         </div>
     )

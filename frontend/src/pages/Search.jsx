@@ -1,10 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-    Search as SearchIcon, Sparkles, FileText, FolderOpen,
+    Search as SearchIcon, Sparkles, FileText,
     ExternalLink, ChevronLeft, ChevronRight, Loader2, AlertCircle, SlidersHorizontal
 } from 'lucide-react'
 import { searchKnowledgeBase, getDocuments, getCollections } from '../services/api'
+import GlassCard from '../components/ui/GlassCard'
+import StatusBadge from '../components/ui/StatusBadge'
+import { Button } from '../components/ui/button'
+import EmptyState from '../components/ui/EmptyState'
 
 const EXAMPLE_QUERIES = [
     'Explain heuristic search.',
@@ -18,7 +22,7 @@ export default function Search() {
 
     const [query, setQuery] = useState('')
     const [submittedQuery, setSubmittedQuery] = useState('')
-    const [mode, setMode] = useState('semantic') // 'semantic' | 'keyword'
+    const [mode, setMode] = useState('semantic')
     const [collectionId, setCollectionId] = useState('')
     const [documentId, setDocumentId] = useState('')
     const [fileType, setFileType] = useState('all')
@@ -83,9 +87,7 @@ export default function Search() {
 
     const handleModeChange = (nextMode) => {
         setMode(nextMode)
-        if (submittedQuery) {
-            runSearch(submittedQuery, 1, nextMode)
-        }
+        if (submittedQuery) runSearch(submittedQuery, 1, nextMode)
     }
 
     const handleOpenDocument = (item) => {
@@ -105,106 +107,95 @@ export default function Search() {
     }
 
     return (
-        <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
+        <div className="max-w-5xl mx-auto space-y-6 motion-cinematic-enter">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Semantic Search</h1>
-                <p className="text-slate-500 dark:text-zinc-400 mt-1">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Semantic Search</h1>
+                <p className="text-[var(--text-secondary)] mt-1 text-sm">
                     Search across your uploaded documents by meaning using Ollama embeddings and pgvector.
                 </p>
             </div>
 
-            {/* Search Form & Filters */}
-            <form onSubmit={handleSubmit} className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl p-4 space-y-4 shadow-sm">
-                <div className="flex flex-col sm:flex-row gap-3">
-                    <div className="relative flex-1">
-                        <SearchIcon size={18} className="absolute left-3.5 top-3 text-slate-400" />
-                        <input
-                            type="text"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Ask a natural language query or search keywords..."
-                            className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        />
-                    </div>
-                    <button
-                        type="submit"
-                        disabled={isLoading || !query.trim()}
-                        className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-zinc-800 text-white text-sm font-medium rounded-xl transition-colors flex items-center justify-center gap-2 shrink-0"
-                    >
-                        {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                        Search
-                    </button>
-                </div>
-
-                {/* Mode & Filters */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-zinc-800">
-                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-lg">
-                        <button
-                            type="button"
-                            onClick={() => handleModeChange('semantic')}
-                            className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${mode === 'semantic' ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                        >
-                            Semantic (pgvector)
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => handleModeChange('keyword')}
-                            className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${mode === 'keyword' ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                        >
-                            Keyword
-                        </button>
+            <GlassCard variant="elevated" className="p-4">
+                <form onSubmit={handleSubmit} className="space-y-4">
+                    <div className="flex flex-col sm:flex-row gap-3">
+                        <div className="relative flex-1">
+                            <SearchIcon size={17} className="absolute left-3.5 top-3 text-[var(--accent-cyan)]" />
+                            <input
+                                type="text"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                placeholder="Ask a natural language query or search keywords..."
+                                className="aurora-input w-full pl-10 pr-4 py-2.5 text-sm rounded-xl"
+                            />
+                        </div>
+                        <Button type="submit" variant="aurora" size="lg" disabled={isLoading || !query.trim()}>
+                            {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                            Search
+                        </Button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <SlidersHorizontal size={14} className="text-slate-400" />
-                        <select
-                            value={collectionId}
-                            onChange={(e) => {
-                                setCollectionId(e.target.value)
-                                if (e.target.value) setDocumentId('')
-                            }}
-                            className="text-xs bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 outline-none"
-                        >
-                            <option value="">All Collections</option>
-                            {collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
+                        <div className="flex items-center gap-1 bg-[var(--surface-secondary)] p-1 rounded-xl">
+                            <button
+                                type="button"
+                                onClick={() => handleModeChange('semantic')}
+                                className={`px-3 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer ${mode === 'semantic' ? 'bg-[var(--accent-primary)] text-white shadow-sm' : 'text-[var(--text-secondary)]'}`}
+                            >
+                                Semantic (pgvector)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleModeChange('keyword')}
+                                className={`px-3 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer ${mode === 'keyword' ? 'bg-[var(--accent-primary)] text-white shadow-sm' : 'text-[var(--text-secondary)]'}`}
+                            >
+                                Keyword
+                            </button>
+                        </div>
 
-                        <select
-                            value={documentId}
-                            onChange={(e) => {
-                                setDocumentId(e.target.value)
-                                if (e.target.value) setCollectionId('')
-                            }}
-                            className="text-xs bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 outline-none max-w-[180px]"
-                        >
-                            <option value="">All Documents</option>
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
-                        </select>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SlidersHorizontal size={14} className="text-[var(--text-muted)]" />
+                            <select
+                                value={collectionId}
+                                onChange={(e) => { setCollectionId(e.target.value); if (e.target.value) setDocumentId('') }}
+                                className="aurora-input text-xs rounded-xl px-2.5 py-1.5 cursor-pointer"
+                            >
+                                <option value="">All Collections</option>
+                                {collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            </select>
 
-                        <select
-                            value={fileType}
-                            onChange={(e) => setFileType(e.target.value)}
-                            className="text-xs bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 outline-none"
-                        >
-                            <option value="all">All Types</option>
-                            <option value="pdf">PDF</option>
-                            <option value="docx">DOCX</option>
-                            <option value="txt">TXT</option>
-                            <option value="md">MD</option>
-                        </select>
+                            <select
+                                value={documentId}
+                                onChange={(e) => { setDocumentId(e.target.value); if (e.target.value) setCollectionId('') }}
+                                className="aurora-input text-xs rounded-xl px-2.5 py-1.5 max-w-[180px] cursor-pointer"
+                            >
+                                <option value="">All Documents</option>
+                                {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                            </select>
+
+                            <select
+                                value={fileType}
+                                onChange={(e) => setFileType(e.target.value)}
+                                className="aurora-input text-xs rounded-xl px-2.5 py-1.5 cursor-pointer"
+                            >
+                                <option value="all">All Types</option>
+                                <option value="pdf">PDF</option>
+                                <option value="docx">DOCX</option>
+                                <option value="txt">TXT</option>
+                                <option value="md">MD</option>
+                            </select>
+                        </div>
                     </div>
-                </div>
-            </form>
+                </form>
+            </GlassCard>
 
-            {/* Example Queries */}
             {!submittedQuery && (
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-400">Try:</span>
+                    <span className="text-xs text-[var(--text-muted)]">Try:</span>
                     {EXAMPLE_QUERIES.map(ex => (
                         <button
                             key={ex}
                             onClick={() => handleExampleClick(ex)}
-                            className="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-indigo-400 hover:text-indigo-600 transition-colors"
+                            className="btn-floating text-xs px-3 py-1.5 rounded-full aurora-glass text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:border-[var(--border-hover)] cursor-pointer"
                         >
                             {ex}
                         </button>
@@ -212,91 +203,74 @@ export default function Search() {
                 </div>
             )}
 
-            {/* Error State */}
             {error && (
-                <div className="flex items-center gap-2 p-4 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-900 text-sm text-red-700 dark:text-red-400">
+                <GlassCard className="p-4 border-rose-500/30 flex items-center gap-2 text-sm text-rose-500">
                     <AlertCircle size={18} />
                     <span>{error}</span>
-                </div>
+                </GlassCard>
             )}
 
-            {/* Results */}
             {submittedQuery && !isLoading && !error && (
                 <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
+                    <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                         <span>
-                            {total} result{total === 1 ? '' : 's'} for <strong className="text-slate-700 dark:text-zinc-300">"{submittedQuery}"</strong> ({mode} mode)
+                            {total} result{total === 1 ? '' : 's'} for <strong className="text-[var(--text-primary)]">"{submittedQuery}"</strong> ({mode} mode)
                         </span>
                         {totalPages > 1 && <span>Page {page} of {totalPages}</span>}
                     </div>
 
                     {results.length === 0 ? (
-                        <div className="text-center py-14 bg-white dark:bg-zinc-950 rounded-2xl border border-slate-200 dark:border-zinc-800">
-                            <FileText className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                            <p className="text-sm text-slate-500">No matching document passages found.</p>
-                        </div>
+                        <EmptyState
+                            icon={FileText}
+                            title="No matching passages found"
+                            description="Try broader keywords or switch between Semantic and Keyword search modes."
+                        />
                     ) : (
                         <div className="space-y-3">
                             {results.map((item) => (
-                                <div
-                                    key={item.chunk_id}
-                                    className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-sm hover:border-indigo-300 transition-colors"
-                                >
+                                <GlassCard key={item.chunk_id} interactive className="p-5">
                                     <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
                                         <div className="flex items-center gap-2.5 min-w-0">
-                                            <FileText size={16} className="text-indigo-500 shrink-0" />
-                                            <span className="font-semibold text-sm text-slate-900 dark:text-zinc-100 truncate">
-                                                {item.document_name}
-                                            </span>
-                                            <span className="text-[11px] uppercase px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400">
+                                            <FileText size={16} className="text-[var(--accent-primary)] shrink-0" />
+                                            <span className="font-semibold text-sm truncate">{item.document_name}</span>
+                                            <span className="text-[11px] uppercase px-2 py-0.5 rounded bg-[var(--surface-secondary)] text-[var(--text-muted)]">
                                                 {item.file_type}
                                             </span>
                                             {item.page_number && (
-                                                <span className="text-[11px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-medium">
-                                                    Page {item.page_number}
-                                                </span>
+                                                <StatusBadge tone="ai" dot={false}>Page {item.page_number}</StatusBadge>
                                             )}
                                         </div>
 
                                         <div className="flex items-center gap-3 shrink-0">
-                                            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
+                                            <StatusBadge tone="ok" dot={false}>
                                                 {formatRelevance(item.relevance_score, mode)}
-                                            </span>
+                                            </StatusBadge>
                                             <button
                                                 onClick={() => handleOpenDocument(item)}
-                                                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                                                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-cyan)] hover:underline cursor-pointer"
                                             >
                                                 Open Document <ExternalLink size={13} />
                                             </button>
                                         </div>
                                     </div>
 
-                                    <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line line-clamp-4">
+                                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed whitespace-pre-line line-clamp-4">
                                         {item.content}
                                     </p>
-                                </div>
+                                </GlassCard>
                             ))}
                         </div>
                     )}
 
-                    {/* Pagination */}
                     {totalPages > 1 && (
                         <div className="flex items-center justify-between pt-2">
-                            <button
-                                onClick={() => runSearch(submittedQuery, page - 1, mode)}
-                                disabled={page <= 1 || isLoading}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 disabled:opacity-50"
-                            >
+                            <Button variant="glass" size="sm" onClick={() => runSearch(submittedQuery, page - 1, mode)} disabled={page <= 1 || isLoading}>
                                 <ChevronLeft size={14} /> Previous
-                            </button>
-                            <span className="text-xs text-slate-500">Page {page} of {totalPages}</span>
-                            <button
-                                onClick={() => runSearch(submittedQuery, page + 1, mode)}
-                                disabled={page >= totalPages || isLoading}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 disabled:opacity-50"
-                            >
+                            </Button>
+                            <span className="text-xs text-[var(--text-muted)]">Page {page} of {totalPages}</span>
+                            <Button variant="glass" size="sm" onClick={() => runSearch(submittedQuery, page + 1, mode)} disabled={page >= totalPages || isLoading}>
                                 Next <ChevronRight size={14} />
-                            </button>
+                            </Button>
                         </div>
                     )}
                 </div>
