@@ -21,7 +21,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 
 function PageFallback() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-zinc-950 text-sm text-slate-500 dark:text-zinc-400">
+    <div className="min-h-screen flex items-center justify-center bg-[var(--bg-main)] text-sm text-[var(--text-secondary)]">
       Loading workspace...
     </div>
   )

@@ -41,6 +41,7 @@ export default function ThemeSwitcher({ compact = false, className = '' }) {
                         type="button"
                         onClick={() => handleSelect(opt.id)}
                         aria-pressed={active}
+                        aria-label={`${opt.label} theme`}
                         title={`${opt.label} theme`}
                         className={cn(
                             'btn-floating inline-flex items-center gap-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer',

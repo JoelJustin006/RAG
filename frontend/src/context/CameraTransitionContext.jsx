@@ -9,11 +9,18 @@ import {
 
 const CameraTransitionContext = createContext(null)
 
-function sanitizeCloneIds(node) {
+function sanitizeClone(node) {
     if (node.nodeType !== 1) return
     if (node.hasAttribute('id')) node.removeAttribute('id')
+    if (node.classList && node.classList.contains('motion-cinematic-enter')) {
+        node.classList.remove('motion-cinematic-enter')
+    }
+    if (node.style && node.style.animationDelay) {
+        node.style.animationDelay = ''
+    }
+    node.style.animation = 'none'
     for (let i = 0; i < node.children.length; i += 1) {
-        sanitizeCloneIds(node.children[i])
+        sanitizeClone(node.children[i])
     }
 }
 
@@ -121,7 +128,7 @@ export function CameraTransitionProvider({ children }) {
             setTransitionState(nextIdleState)
             lockRef.current = false
             restoreScroll()
-        }, 360)
+        }, 420)
         timersRef.current.push(t)
     }, [restoreScroll])
 
@@ -163,10 +170,11 @@ export function CameraTransitionProvider({ children }) {
         const { dx, dy, finalScale } = computeCameraTransform(rect)
         const initialRadius = parseFloat(getComputedStyle(focalEl).borderRadius) || 24
         const clone = focalEl.cloneNode(true)
-        sanitizeCloneIds(clone)
+        sanitizeClone(clone)
         clone.style.width = '100%'
         clone.style.height = '100%'
         clone.style.margin = '0'
+        clone.style.opacity = '1'
 
         setZoomConfig({
             mode: 'forward',
@@ -182,7 +190,16 @@ export function CameraTransitionProvider({ children }) {
         })
         setTransitionState(TRANSITION_STATES.ZOOMING_IN)
 
-        // Mount destination route underneath near the end of the zoom when no video is playing
+        // Safety guard: never leave scroll locked or overlay stuck
+        const safetyTimer = setTimeout(() => {
+            if (lockRef.current) {
+                setZoomConfig(null)
+                setTransitionState(TRANSITION_STATES.DASHBOARD_ACTIVE)
+                lockRef.current = false
+                restoreScroll()
+            }
+        }, 2800)
+        timersRef.current.push(safetyTimer)
         if (!videoAvailable) {
             const navTimer = setTimeout(() => {
                 navigate(targetPath, options)
@@ -251,10 +268,11 @@ export function CameraTransitionProvider({ children }) {
             const { dx, dy, finalScale } = computeCameraTransform(rect)
             const initialRadius = parseFloat(getComputedStyle(focalEl).borderRadius) || 24
             const clone = focalEl.cloneNode(true)
-            sanitizeCloneIds(clone)
+            sanitizeClone(clone)
             clone.style.width = '100%'
             clone.style.height = '100%'
             clone.style.margin = '0'
+            clone.style.opacity = '1'
 
             setZoomConfig({
                 mode: 'reverse',
@@ -269,6 +287,15 @@ export function CameraTransitionProvider({ children }) {
                 clone,
             })
             setTransitionState(TRANSITION_STATES.ZOOMING_IN)
+            const safetyTimer = setTimeout(() => {
+                if (lockRef.current) {
+                    setZoomConfig(null)
+                    setTransitionState(TRANSITION_STATES.HOME_IDLE)
+                    lockRef.current = false
+                    restoreScroll()
+                }
+            }, 2600)
+            timersRef.current.push(safetyTimer)
         })
     }, [pickVisibleTarget, prefersReduced])
 
@@ -318,7 +345,7 @@ export function CameraTransitionProvider({ children }) {
                             width: zoomConfig.width,
                             height: zoomConfig.height,
                             transformOrigin: 'center center',
-                            willChange: 'transform, border-radius, filter',
+                            willChange: 'transform, border-radius',
                             overflow: 'hidden',
                         }}
                         initial={
@@ -328,14 +355,12 @@ export function CameraTransitionProvider({ children }) {
                                       y: 0,
                                       scale: 1,
                                       borderRadius: zoomConfig.initialRadius,
-                                      filter: 'blur(0px) brightness(1)',
                                   }
                                 : {
                                       x: zoomConfig.dx,
                                       y: zoomConfig.dy,
                                       scale: zoomConfig.finalScale,
                                       borderRadius: 0,
-                                      filter: 'blur(2px) brightness(1.08)',
                                   }
                         }
                         animate={
@@ -345,19 +370,17 @@ export function CameraTransitionProvider({ children }) {
                                       y: zoomConfig.dy,
                                       scale: zoomConfig.finalScale,
                                       borderRadius: 0,
-                                      filter: 'blur(2px) brightness(1.1)',
                                   }
                                 : {
                                       x: 0,
                                       y: 0,
                                       scale: 1,
                                       borderRadius: zoomConfig.initialRadius,
-                                      filter: 'blur(0px) brightness(1)',
                                   }
                         }
                         transition={
                             zoomConfig.mode === 'forward'
-                                ? { duration: 1.85, ease: [0.76, 0, 0.9, 0.25] }
+                                ? { duration: 1.85, ease: [0.55, 0.05, 0.85, 0.35] }
                                 : { duration: 1.65, ease: [0.16, 1, 0.3, 1] }
                         }
                         onAnimationComplete={isZooming ? handleZoomComplete : undefined}
