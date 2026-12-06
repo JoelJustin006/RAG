@@ -1,7 +1,7 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { Sparkles } from 'lucide-react'
-import { useCameraTransition } from '../../context/CameraTransitionContext'
 import ThemeSwitcher from '../ui/ThemeSwitcher'
 
 const AUTH_VIDEO_URL =
@@ -10,7 +10,6 @@ const AUTH_VIDEO_URL =
 export default function AuthLayout({ heading, description, steps, children }) {
     const [videoFailed, setVideoFailed] = useState(false)
     const prefersReduced = useReducedMotion()
-    const { returnToLanding } = useCameraTransition()
 
     const containerVariants = {
         hidden: { opacity: prefersReduced ? 1 : 0 },
@@ -64,16 +63,15 @@ export default function AuthLayout({ heading, description, steps, children }) {
                     className="relative z-10 flex flex-col justify-between h-full text-[#FAFAFA]"
                 >
                     <motion.div variants={itemVariants}>
-                        <button
-                            type="button"
-                            onClick={() => returnToLanding()}
+                        <Link
+                            to="/"
                             className="inline-flex items-center gap-2.5 font-bold text-lg tracking-tight px-3.5 py-2 rounded-full bg-[#101012]/75 backdrop-blur-md border border-white/10 hover:border-[#9B87FF]/45 transition-colors cursor-pointer"
                         >
                             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7C6BFF] via-[#9B87FF] to-[#43D9E8] flex items-center justify-center text-white shadow-[0_4px_16px_-2px_rgba(155,135,255,0.55)]">
                                 <Sparkles size={15} />
                             </div>
                             <span>RAG Assistant</span>
-                        </button>
+                        </Link>
                     </motion.div>
 
                     <div className="space-y-7 max-w-lg my-auto py-8">
@@ -116,16 +114,15 @@ export default function AuthLayout({ heading, description, steps, children }) {
 
                 {/* Top Navigation & Theme Switcher */}
                 <div className="relative z-10 flex items-center justify-between gap-4">
-                    <button
-                        type="button"
-                        onClick={() => returnToLanding()}
-                        className="lg:hidden inline-flex items-center gap-2 font-bold text-base tracking-tight hover:opacity-85 transition-opacity cursor-pointer"
+                    <Link
+                        to="/"
+                        className="lg:hidden inline-flex items-center gap-2 font-bold text-base tracking-tight hover:opacity-85 transition-opacity"
                     >
                         <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7C6BFF] via-[#9B87FF] to-[#43D9E8] flex items-center justify-center text-white">
                             <Sparkles size={15} />
                         </div>
                         <span>RAG Assistant</span>
-                    </button>
+                    </Link>
                     <div className="ml-auto">
                         <ThemeSwitcher compact />
                     </div>

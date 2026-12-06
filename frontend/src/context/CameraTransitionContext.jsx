@@ -12,13 +12,14 @@ const CameraTransitionContext = createContext(null)
 function sanitizeClone(node) {
     if (node.nodeType !== 1) return
     if (node.hasAttribute('id')) node.removeAttribute('id')
-    if (node.classList && node.classList.contains('motion-cinematic-enter')) {
-        node.classList.remove('motion-cinematic-enter')
+    if (node.classList) {
+        node.classList.remove('motion-cinematic-enter', 'motion-blur-reveal')
     }
     if (node.style && node.style.animationDelay) {
         node.style.animationDelay = ''
     }
     node.style.animation = 'none'
+    node.style.opacity = '1'
     for (let i = 0; i < node.children.length; i += 1) {
         sanitizeClone(node.children[i])
     }

@@ -254,7 +254,9 @@ export default function Landing() {
                                     <Link to="/login">
                                         <Button variant="ghost" size="sm">Login</Button>
                                     </Link>
-                                    <Button variant="aurora" size="sm" onClick={() => diveTo('/register')}>Sign Up</Button>
+                                    <Link to="/register">
+                                        <Button variant="aurora" size="sm">Sign Up</Button>
+                                    </Link>
                                 </>
                             )}
                         </div>
@@ -342,13 +344,21 @@ export default function Landing() {
                                 className="flex flex-wrap items-center gap-3 pt-1 motion-blur-reveal"
                                 style={{ animationDelay: '370ms' }}
                             >
-                                <Button
-                                    variant="aurora"
-                                    size="lg"
-                                    onClick={() => diveTo(isAuthenticated ? '/dashboard' : '/register')}
-                                >
-                                    Start Exploring <ArrowRight size={17} />
-                                </Button>
+                                {isAuthenticated ? (
+                                    <Button
+                                        variant="aurora"
+                                        size="lg"
+                                        onClick={() => diveTo('/dashboard')}
+                                    >
+                                        Start Exploring <ArrowRight size={17} />
+                                    </Button>
+                                ) : (
+                                    <Link to="/register">
+                                        <Button variant="aurora" size="lg">
+                                            Start Exploring <ArrowRight size={17} />
+                                        </Button>
+                                    </Link>
+                                )}
                                 <Button variant="glass" size="lg" onClick={() => scrollToSection('product-preview')}>
                                     Explore the Workspace
                                 </Button>
@@ -512,9 +522,15 @@ export default function Landing() {
                         <ScrollReveal delay={80}>
                             <div
                                 ref={(el) => registerFocalTarget('showcase', el)}
-                                onClick={() => diveTo(isAuthenticated ? '/dashboard' : '/register')}
+                                onClick={() => {
+                                    if (isAuthenticated) {
+                                        diveTo('/dashboard')
+                                    } else {
+                                        navigate('/login', { state: { from: '/dashboard' } })
+                                    }
+                                }}
                                 className="cursor-pointer"
-                                title="Click to dive into the workspace"
+                                title={isAuthenticated ? 'Click to dive into your workspace' : 'Sign in to open your workspace'}
                             >
                                 <ProductShowcase />
                             </div>
@@ -556,13 +572,21 @@ export default function Landing() {
                                     Bring your information together and discover what your documents can answer.
                                 </p>
                                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                                    <Button
-                                        variant="aurora"
-                                        size="lg"
-                                        onClick={() => diveTo(isAuthenticated ? '/dashboard' : '/register')}
-                                    >
-                                        {isAuthenticated ? 'Go to Workspace' : 'Create Your Workspace'} <ArrowRight size={17} />
-                                    </Button>
+                                    {isAuthenticated ? (
+                                        <Button
+                                            variant="aurora"
+                                            size="lg"
+                                            onClick={() => diveTo('/dashboard')}
+                                        >
+                                            Go to Workspace <ArrowRight size={17} />
+                                        </Button>
+                                    ) : (
+                                        <Link to="/register">
+                                            <Button variant="aurora" size="lg">
+                                                Create Your Workspace <ArrowRight size={17} />
+                                            </Button>
+                                        </Link>
+                                    )}
                                     {!isAuthenticated && (
                                         <Link to="/login">
                                             <Button variant="glass" size="lg">
