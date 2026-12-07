@@ -64,7 +64,13 @@ class Config:
     S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY", "")
     S3_PREFIX = os.getenv("S3_PREFIX", "rag-documents").strip("/")
 
-    # AI inference configuration
+    # AI inference configuration ('gemini' for cloud production, 'ollama' for local dev)
+    AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama").strip().lower()
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_GEN_MODEL = os.getenv("GEMINI_GEN_MODEL", "gemini-2.5-flash")
+    GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
+    MAX_OUTPUT_TOKENS_LIMIT = int(os.getenv("MAX_OUTPUT_TOKENS_LIMIT", "2048"))
+
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
     OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "")
     OLLAMA_GEN_MODEL = os.getenv("OLLAMA_GEN_MODEL", "llama3.2:3b")

@@ -2,8 +2,29 @@ import os
 import logging
 import requests
 from requests.exceptions import ConnectionError, Timeout, RequestException, HTTPError
+from . import gemini_service
 
 logger = logging.getLogger(__name__)
+
+
+def get_active_provider() -> str:
+    return (os.getenv("AI_PROVIDER") or "ollama").strip().lower()
+
+
+def is_gemini_provider() -> bool:
+    return get_active_provider() == "gemini"
+
+
+def get_default_generation_model() -> str:
+    if is_gemini_provider():
+        return os.getenv("GEMINI_GEN_MODEL", gemini_service.DEFAULT_GEMINI_GEN_MODEL)
+    return os.getenv("OLLAMA_GEN_MODEL", "llama3.2:3b")
+
+
+def get_default_embedding_model() -> str:
+    if is_gemini_provider():
+        return os.getenv("GEMINI_EMBED_MODEL", gemini_service.DEFAULT_GEMINI_EMBED_MODEL)
+    return os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
 OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "").strip()
@@ -53,6 +74,8 @@ def _get_base_url():
 
 
 def check_status():
+    if is_gemini_provider():
+        return gemini_service.check_status()
     try:
         res = _session.get(f"{_get_base_url()}/api/tags", headers=_get_headers(), timeout=5)
         res.raise_for_status()
@@ -63,6 +86,13 @@ def check_status():
         return False
 
 def list_models():
+    if is_gemini_provider():
+        try:
+            return gemini_service.list_models()
+        except gemini_service.GeminiUnavailableError as e:
+            raise OllamaUnavailableError(str(e))
+        except gemini_service.GeminiError as e:
+            raise OllamaError(str(e))
     try:
         res = _session.get(f"{_get_base_url()}/api/tags", headers=_get_headers(), timeout=10)
         res.raise_for_status()
@@ -73,6 +103,13 @@ def list_models():
         raise OllamaError(f"Failed to fetch models: {str(e)}")
 
 def validate_model(model_name):
+    if is_gemini_provider():
+        try:
+            return gemini_service.validate_model(model_name)
+        except gemini_service.GeminiUnavailableError as e:
+            raise OllamaUnavailableError(str(e))
+        except gemini_service.GeminiError as e:
+            raise OllamaError(str(e))
     base_url = _get_base_url()
     cache_key = (base_url, model_name)
     if cache_key in _validated_models:
@@ -86,7 +123,18 @@ def validate_model(model_name):
     except (ConnectionError, Timeout):
         raise OllamaUnavailableError("Cannot reach Ollama to validate model.")
 
-def generate_embedding(text, model="nomic-embed-text"):
+def generate_embedding(text, model=None):
+    if is_gemini_provider():
+        try:
+            return gemini_service.generate_embedding(text, model=model or get_default_embedding_model())
+        except gemini_service.GeminiModelNotFoundError as e:
+            raise ModelNotFoundError(str(e))
+        except gemini_service.GeminiUnavailableError as e:
+            raise OllamaUnavailableError(str(e))
+        except gemini_service.GeminiError as e:
+            raise OllamaError(str(e))
+
+    model = model or get_default_embedding_model()
     if not validate_model(model):
         raise ModelNotFoundError(f"Embedding model '{model}' is not available locally.")
 
@@ -117,8 +165,19 @@ def generate_embedding(text, model="nomic-embed-text"):
     except RequestException as e:
         raise OllamaError(f"Embedding generation failed: {str(e)}")
 
-def generate_embeddings_batch(texts, model="nomic-embed-text"):
+def generate_embeddings_batch(texts, model=None):
     """Generates embeddings for a list of texts in a single API call."""
+    if is_gemini_provider():
+        try:
+            return gemini_service.generate_embeddings_batch(texts, model=model or get_default_embedding_model())
+        except gemini_service.GeminiModelNotFoundError as e:
+            raise ModelNotFoundError(str(e))
+        except gemini_service.GeminiUnavailableError as e:
+            raise OllamaUnavailableError(str(e))
+        except gemini_service.GeminiError as e:
+            raise OllamaError(str(e))
+
+    model = model or get_default_embedding_model()
     if not validate_model(model):
         raise ModelNotFoundError(f"Embedding model '{model}' is not available locally.")
 
@@ -149,7 +208,24 @@ def generate_embeddings_batch(texts, model="nomic-embed-text"):
     except RequestException as e:
         raise OllamaError(f"Batch embedding generation failed: {str(e)}")
 
-def generate_chat(messages, model="qwen3:4b", stream=False, options=None, response_format=None):
+def generate_chat(messages, model=None, stream=False, options=None, response_format=None):
+    if is_gemini_provider():
+        try:
+            return gemini_service.generate_chat(
+                messages,
+                model=model or get_default_generation_model(),
+                stream=stream,
+                options=options,
+                response_format=response_format,
+            )
+        except gemini_service.GeminiModelNotFoundError as e:
+            raise ModelNotFoundError(str(e))
+        except gemini_service.GeminiUnavailableError as e:
+            raise OllamaUnavailableError(str(e))
+        except gemini_service.GeminiError as e:
+            raise OllamaError(str(e))
+
+    model = model or get_default_generation_model()
     if not validate_model(model):
         raise ModelNotFoundError(f"LLM '{model}' is not available locally.")
 
@@ -170,6 +246,8 @@ def generate_chat(messages, model="qwen3:4b", stream=False, options=None, respon
     }
     if response_format:
         payload["format"] = response_format
+        if response_format == "json":
+            payload["think"] = False
 
     base_url = _get_base_url()
     try:

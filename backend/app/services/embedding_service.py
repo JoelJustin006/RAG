@@ -8,7 +8,7 @@ EXPECTED_DIMENSION = int(os.getenv("EMBEDDING_DIM", "768"))
 BATCH_SIZE = 10
 
 def get_embedding_model():
-    return DEFAULT_EMBED_MODEL
+    return ollama_service.get_default_embedding_model()
 
 def validate_model_safety(new_model):
     existing_chunk = DocumentChunk.query.first()

@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify, Response, stream_with_context
+from flask import Blueprint, request, jsonify, Response, stream_with_context, current_app
 from flask_jwt_extended import jwt_required
 from ..extensions import db, limiter
 from .auth import get_authenticated_owner_id
@@ -9,6 +9,8 @@ from ..models.settings import AppSettings
 from ..services.retrieval_service import retrieve_relevant_chunks
 from ..services.ollama_service import (
     generate_chat,
+    get_default_generation_model,
+    is_gemini_provider,
     OllamaError,
     OllamaUnavailableError,
     ModelNotFoundError,
@@ -173,13 +175,16 @@ def chat_stream():
     should_retrieve = (bool(document_id) or bool(collection_id) or not is_greeting) and has_indexed_chunks
 
     user_settings = AppSettings.query.filter_by(owner_id=owner_id).first()
-    active_model = user_settings.generation_model if user_settings else "llama3.2:3b"
+    default_model = get_default_generation_model()
+    active_model = default_model if is_gemini_provider() else (user_settings.generation_model if user_settings else default_model)
     active_top_k = user_settings.retrieval_top_k if user_settings else 3
     active_threshold = user_settings.similarity_threshold if user_settings else 0.45
     configured_ctx = user_settings.context_num_ctx if user_settings else 2048
+    max_tokens_limit = current_app.config.get("MAX_OUTPUT_TOKENS_LIMIT", 2048)
+    requested_tokens = user_settings.max_output_tokens if user_settings else 512
     active_options = {
         "num_ctx": configured_ctx if is_overview else min(configured_ctx, 2048),
-        "num_predict": user_settings.max_output_tokens if user_settings else 512,
+        "num_predict": max(1, min(requested_tokens, max_tokens_limit)),
         "temperature": user_settings.temperature if user_settings else 0.3,
     }
 

@@ -1,7 +1,9 @@
+import logging
+from pathlib import Path
 from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
-from .config import Config
+from .config import Config, BACKEND_DIR
 from .extensions import db, migrate, limiter, jwt
 from .routes.health import health_bp
 from .routes.ollama import ollama_bp
@@ -23,6 +25,14 @@ def create_app(config_class=Config):
 
     if app.config.get("IS_PRODUCTION"):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        if app.config.get("STORAGE_BACKEND") == "local":
+            upload_path = Path(app.config.get("UPLOAD_FOLDER", "")).resolve()
+            if upload_path == BACKEND_DIR.resolve() or BACKEND_DIR.resolve() in upload_path.parents:
+                logging.getLogger(__name__).warning(
+                    "STORAGE_BACKEND=local with ephemeral UPLOAD_FOLDER (%s) will lose files on redeploy. "
+                    "Set STORAGE_BACKEND=s3 for Render Free.",
+                    upload_path,
+                )
 
     CORS(
         app,

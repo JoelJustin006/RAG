@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
+from ..extensions import limiter
 from ..services import ai_tools_service
 from .auth import get_authenticated_owner_id
 from ..services.ollama_service import (
@@ -46,6 +47,7 @@ def source_preview():
 
 @tools_bp.post("/api/tools/summarize")
 @jwt_required()
+@limiter.limit("20 per minute")
 def summarize():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -68,6 +70,7 @@ def summarize():
 
 @tools_bp.post("/api/tools/quiz")
 @jwt_required()
+@limiter.limit("20 per minute")
 def quiz():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -88,6 +91,7 @@ def quiz():
 
 @tools_bp.post("/api/tools/flashcards")
 @jwt_required()
+@limiter.limit("20 per minute")
 def flashcards():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -107,6 +111,7 @@ def flashcards():
 
 @tools_bp.post("/api/tools/study")
 @jwt_required()
+@limiter.limit("20 per minute")
 def study():
     data = request.get_json(silent=True) or {}
     doc_id = data.get("document_id")
@@ -128,6 +133,7 @@ def study():
 
 @tools_bp.post("/api/tools/compare")
 @jwt_required()
+@limiter.limit("20 per minute")
 def compare():
     data = request.get_json(silent=True) or {}
     doc_1 = data.get("document_id_1")

@@ -46,7 +46,10 @@ def health_system():
         ).fetchone()
         pgvector_status = "ok" if ext else "error"
         settings_row = AppSettings.query.first()
-        selected_model = settings_row.generation_model if settings_row else "llama3.2:3b"
+        if ollama_service.is_gemini_provider():
+            selected_model = ollama_service.get_default_generation_model()
+        else:
+            selected_model = settings_row.generation_model if settings_row else ollama_service.get_default_generation_model()
     except Exception:
         logger.exception("System health check failed")
 
@@ -56,6 +59,7 @@ def health_system():
         "backend": "ok",
         "postgresql": pg_status,
         "pgvector": pgvector_status,
+        "ai_provider": ollama_service.get_active_provider(),
         "ollama": "ok" if ollama_ok else "error",
         "selected_model": selected_model,
     }), 200

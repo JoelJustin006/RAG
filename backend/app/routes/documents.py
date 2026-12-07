@@ -3,7 +3,7 @@ import uuid
 from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_jwt_extended import jwt_required
 from sqlalchemy import func
-from ..extensions import db
+from ..extensions import db, limiter
 from ..models.document import Document, DocumentChunk
 from ..services.document_processor import process_document_async
 from ..services.storage_service import save_uploaded_file, serve_document_file, delete_stored_file
@@ -40,6 +40,7 @@ def _is_safe_upload_path(file_path):
 
 @documents_bp.post("/api/documents/upload")
 @jwt_required()
+@limiter.limit("20 per minute")
 def upload_document():
     if 'file' not in request.files:
         return jsonify({"error": "No file part"}), 400

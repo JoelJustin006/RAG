@@ -1,11 +1,16 @@
 import json
+import os
 import re
 from collections import Counter
 from ..models.document import Document, DocumentChunk
 from .retrieval_service import retrieve_relevant_chunks
-from .ollama_service import generate_chat
+from .ollama_service import generate_chat, get_default_generation_model, is_gemini_provider
 
-DEFAULT_MODEL = "llama3.2:3b"
+
+def _tools_model() -> str:
+    if is_gemini_provider():
+        return get_default_generation_model()
+    return os.getenv("OLLAMA_TOOLS_MODEL", "llama3.2:3b")
 
 ACADEMIC_GROUNDING_INSTRUCTION = (
     "You are an academic study assistant. Generate the requested study material exclusively from the "
@@ -403,7 +408,7 @@ def summarize_document(doc_id, owner_id="default", scope="complete", page_start=
         },
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 1000})
+    res = generate_chat(messages, model=_tools_model(), stream=False, options={"num_predict": 1000})
     return {
         "document_name": doc.original_filename,
         "scope": scope,
@@ -451,7 +456,7 @@ def generate_quiz(doc_id, owner_id="default", difficulty="medium", num_questions
 
     res = generate_chat(
         messages,
-        model=DEFAULT_MODEL,
+        model=_tools_model(),
         stream=False,
         options={"num_predict": 1536, "temperature": 0.2},
         response_format="json",
@@ -530,7 +535,7 @@ def generate_flashcards(doc_id, owner_id="default", num_cards=6, topic=None):
 
     res = generate_chat(
         messages,
-        model=DEFAULT_MODEL,
+        model=_tools_model(),
         stream=False,
         options={"num_predict": 1200, "temperature": 0.2},
         response_format="json",
@@ -616,7 +621,7 @@ def study_assist(doc_id, owner_id="default", action="explain", topic=None, quest
         {"role": "user", "content": f"{prompt}\n\nExcerpts:\n{context_text}"},
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 950})
+    res = generate_chat(messages, model=_tools_model(), stream=False, options={"num_predict": 950})
     return {
         "document_name": doc.original_filename,
         "action": action,
@@ -656,7 +661,7 @@ def compare_documents(doc_id_1, doc_id_2, owner_id="default"):
         },
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 1050})
+    res = generate_chat(messages, model=_tools_model(), stream=False, options={"num_predict": 1050})
     return {
         "doc_1": {"id": doc1.id, "name": doc1.original_filename},
         "doc_2": {"id": doc2.id, "name": doc2.original_filename},

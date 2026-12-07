@@ -1,6 +1,6 @@
 from sqlalchemy import text
 from ..extensions import db
-from .ollama_service import generate_embedding
+from .ollama_service import generate_embedding, get_default_embedding_model
 
 def retrieve_relevant_chunks(
     query,
@@ -11,8 +11,9 @@ def retrieve_relevant_chunks(
     similarity_threshold=0.0,
 ):
     try:
-        # 1. Embed the question
-        query_vector = generate_embedding(query, model="nomic-embed-text")
+        # 1. Embed the question using the active provider's embedding model
+        embed_model = get_default_embedding_model()
+        query_vector = generate_embedding(query, model=embed_model)
         
         # Format vector for pgvector correctly: '[...]'
         vector_str = f"[{','.join(map(str, query_vector))}]"
@@ -144,7 +145,7 @@ def search_documents(
         """
         rows = db.session.execute(text(data_sql), params).fetchall()
     else:
-        query_vector = generate_embedding(query, model="nomic-embed-text")
+        query_vector = generate_embedding(query, model=get_default_embedding_model())
         params["query_vector"] = f"[{','.join(map(str, query_vector))}]"
         where_clauses.append("dc.embedding IS NOT NULL")
         where_sql = " AND ".join(where_clauses)
