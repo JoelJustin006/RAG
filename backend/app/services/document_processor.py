@@ -97,9 +97,9 @@ def _strip_repeated_headers_footers(pages):
         if not lines:
             continue
         candidates = set()
-        for ln in lines[:2] + lines[-2:]:
+        for ln in lines[:10] + lines[-6:]:
             norm = _normalize_edge_line(ln)
-            if 3 <= len(norm) <= 140:
+            if 3 <= len(norm) <= 160:
                 candidates.add(norm)
         for c in candidates:
             edge_counts[c] += 1
@@ -114,7 +114,7 @@ def _strip_repeated_headers_footers(pages):
         lines = text.splitlines()
         kept = []
         non_empty_indices = [i for i, ln in enumerate(lines) if ln.strip()]
-        edge_indices = set(non_empty_indices[:2] + non_empty_indices[-2:])
+        edge_indices = set(non_empty_indices[:10] + non_empty_indices[-6:])
         for idx, ln in enumerate(lines):
             if idx in edge_indices and _normalize_edge_line(ln) in repeated:
                 continue

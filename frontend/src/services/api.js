@@ -105,6 +105,12 @@ export async function searchKnowledgeBase(params) {
 }
 
 // --- AI Tools ---
+export async function getSourcePreview(documentId, topic) {
+    const { data } = await api.get('/tools/source-preview', {
+        params: { document_id: documentId, ...(topic ? { topic } : {}) },
+    });
+    return data;
+}
 export async function summarizeDocument(payload) { const { data } = await api.post('/tools/summarize', payload); return data; }
 export async function generateQuiz(payload) { const { data } = await api.post('/tools/quiz', payload); return data; }
 export async function generateFlashcards(payload) { const { data } = await api.post('/tools/flashcards', payload); return data; }

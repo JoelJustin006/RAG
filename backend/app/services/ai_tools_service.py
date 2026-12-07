@@ -1,5 +1,6 @@
 import json
 import re
+from collections import Counter
 from ..models.document import Document, DocumentChunk
 from .retrieval_service import retrieve_relevant_chunks
 from .ollama_service import generate_chat
@@ -32,6 +33,86 @@ _BOILERPLATE_PHRASES_RE = re.compile(
     r')\b',
     re.IGNORECASE,
 )
+
+
+_PINCODE_RE = re.compile(r'\b[A-Z\s]{3,},?\s*[A-Z\s]{3,}\s*[-–]?\s*\d{6}\b', re.IGNORECASE)
+
+
+def _normalize_line_for_repeat(line):
+    s = re.sub(r'\d+', '#', line.strip().lower())
+    return re.sub(r'\s+', ' ', s)
+
+
+def _is_boilerplate_line(line):
+    s = line.strip()
+    if not s:
+        return False
+    if _EMAIL_RE.search(s) or _URL_RE.search(s) or _PHONE_RE.search(s):
+        return True
+    if _BOILERPLATE_PHRASES_RE.search(s):
+        # Only strip as boilerplate if it's a metadata/header line rather than a long academic sentence
+        alpha_words = [w for w in s.split() if sum(c.isalpha() for c in w) >= 2]
+        if len(alpha_words) <= 14:
+            return True
+    if _PINCODE_RE.search(s) and len(s.split()) <= 10:
+        return True
+    return False
+
+
+def _strip_document_boilerplate(chunks):
+    """
+    Remove repeated multi-line headers/footers across chunks of the same document
+    and strip institutional/contact metadata lines while preserving academic text.
+    Works for both newly uploaded and previously indexed documents.
+    """
+    if not chunks:
+        return []
+
+    # 1. Detect lines that repeat across >= 40% (and at least 3) chunks
+    repeated_lines = set()
+    if len(chunks) >= 3:
+        line_doc_freq = Counter()
+        for c in chunks:
+            raw = c.content if hasattr(c, "content") else c["content"]
+            seen_in_chunk = set()
+            for ln in raw.splitlines():
+                norm = _normalize_line_for_repeat(ln)
+                if 3 <= len(norm) <= 160:
+                    seen_in_chunk.add(norm)
+            for norm in seen_in_chunk:
+                line_doc_freq[norm] += 1
+
+        threshold = max(3, int(len(chunks) * 0.4))
+        repeated_lines = {k for k, cnt in line_doc_freq.items() if cnt >= threshold}
+
+    cleaned = []
+    for c in chunks:
+        raw = c.content if hasattr(c, "content") else c["content"]
+        page_num = c.page_number if hasattr(c, "page_number") else c.get("page_number")
+        cid = c.id if hasattr(c, "id") else c.get("id")
+
+        kept_lines = []
+        for ln in raw.splitlines():
+            s = ln.strip()
+            if not s:
+                if kept_lines and kept_lines[-1] != "":
+                    kept_lines.append("")
+                continue
+            if _normalize_line_for_repeat(s) in repeated_lines:
+                continue
+            if _is_boilerplate_line(s):
+                continue
+            kept_lines.append(s)
+
+        text = "\n".join(kept_lines).strip()
+        text = re.sub(r'\n{3,}', '\n\n', text)
+        if text:
+            cleaned.append({
+                "id": cid,
+                "page_number": page_num,
+                "content": text,
+            })
+    return cleaned
 
 
 def _is_boilerplate_chunk(text):
@@ -109,26 +190,37 @@ def get_scoped_chunks(
         raise ValueError(f"Document '{doc.original_filename}' is not indexed yet (status: {doc.status}).")
 
     if scope == "section" and section_query and section_query.strip():
+        all_doc_chunks = (
+            DocumentChunk.query.filter_by(document_id=doc.id)
+            .order_by(DocumentChunk.page_number, DocumentChunk.id)
+            .all()
+        )
+        cleaned_map = {
+            c["id"]: c for c in _strip_document_boilerplate(all_doc_chunks)
+        }
         retrieved = retrieve_relevant_chunks(
             section_query.strip(),
             top_k=min(max_chunks * 2, 12),
             document_id=doc.id,
             owner_id=owner_id,
         )
-        academic = [r for r in retrieved if not _is_boilerplate_chunk(r["content"])]
+        academic = []
+        for r in retrieved:
+            cleaned_entry = cleaned_map.get(r["id"])
+            if not cleaned_entry:
+                continue
+            if _is_boilerplate_chunk(cleaned_entry["content"]):
+                continue
+            academic.append({
+                "id": r["id"],
+                "page_number": cleaned_entry["page_number"],
+                "content": cleaned_entry["content"][:max_chars] + ("..." if len(cleaned_entry["content"]) > max_chars else ""),
+            })
         if not academic:
             raise ValueError(
                 f"No relevant academic passages found in '{doc.original_filename}' for topic '{section_query.strip()}'."
             )
-        chunks = [
-            {
-                "id": r["id"],
-                "page_number": r["page_number"],
-                "content": r["content"][:max_chars] + ("..." if len(r["content"]) > max_chars else ""),
-            }
-            for r in academic[:max_chunks]
-        ]
-        return doc, chunks
+        return doc, academic[:max_chunks]
 
     q = DocumentChunk.query.filter_by(document_id=doc.id)
     if scope == "pages":
@@ -141,20 +233,55 @@ def get_scoped_chunks(
     if not raw_chunks:
         raise ValueError("No text chunks found for the selected document scope.")
 
-    academic_chunks = [c for c in raw_chunks if not _is_boilerplate_chunk(c.content)]
+    cleaned_chunks = _strip_document_boilerplate(raw_chunks)
+    academic_chunks = [c for c in cleaned_chunks if not _is_boilerplate_chunk(c["content"])]
     if not academic_chunks:
         raise ValueError(
-            f"Insufficient academic content found in '{doc.original_filename}'. "
-            "The selected pages appear to contain only cover-page or institutional metadata."
+            "The selected document's retrieved content does not match the requested academic material. "
+            "Please verify the selected PDF or reprocess the document."
         )
 
     sampled = _sample_chunks(academic_chunks, max_chunks=max_chunks, max_chars_per_chunk=max_chars)
     total_chars = sum(len(c["content"]) for c in sampled)
     if total_chars < 60:
         raise ValueError(
-            f"Extracted academic content from '{doc.original_filename}' is too brief to generate reliable study material."
+            "The selected document's retrieved content does not match the requested academic material. "
+            "Please verify the selected PDF or reprocess the document."
         )
     return doc, sampled
+
+
+def get_source_preview(doc_id, owner_id="default", topic=None):
+    scope = "section" if (topic and topic.strip()) else "complete"
+    doc, chunks = get_scoped_chunks(
+        doc_id,
+        owner_id=owner_id,
+        scope=scope,
+        section_query=topic,
+        max_chunks=6,
+        max_chars=360,
+    )
+    all_pages = sorted({
+        p for (p,) in DocumentChunk.query.with_entities(DocumentChunk.page_number)
+        .filter(DocumentChunk.document_id == doc.id, DocumentChunk.page_number.isnot(None))
+        .all()
+    })
+    outline = _extract_academic_outline(chunks)
+    return {
+        "document_id": doc.id,
+        "document_name": doc.original_filename,
+        "pages_available": len(all_pages),
+        "detected_topics": outline,
+        "retrieved_chunks_count": len(chunks),
+        "chunks": [
+            {
+                "chunk_id": c.get("id"),
+                "page_number": c.get("page_number"),
+                "preview": c.get("content", ""),
+            }
+            for c in chunks
+        ],
+    }
 
 
 def _extract_academic_outline(chunks):

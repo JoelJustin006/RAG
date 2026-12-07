@@ -27,6 +27,23 @@ def _handle_error(e):
     return jsonify({"error": f"Tool execution failed: {str(e)}"}), 500
 
 
+@tools_bp.get("/api/tools/source-preview")
+@jwt_required()
+def source_preview():
+    doc_id = request.args.get("document_id")
+    if not doc_id:
+        return jsonify({"error": "document_id is required"}), 400
+    try:
+        res = ai_tools_service.get_source_preview(
+            doc_id=doc_id,
+            owner_id=_owner(),
+            topic=request.args.get("topic"),
+        )
+        return jsonify(res), 200
+    except Exception as e:
+        return _handle_error(e)
+
+
 @tools_bp.post("/api/tools/summarize")
 @jwt_required()
 def summarize():

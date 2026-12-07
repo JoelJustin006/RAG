@@ -3,10 +3,10 @@ import ReactMarkdown from 'react-markdown'
 import {
     Sparkles, Loader2, CheckCircle2, XCircle, ChevronLeft, ChevronRight,
     Eye, Award, AlertCircle, BookOpen, RefreshCw, FileText, HelpCircle,
-    Layers, GraduationCap, GitCompare
+    Layers, GraduationCap, GitCompare, ChevronDown
 } from 'lucide-react'
 import {
-    getDocuments, summarizeDocument,
+    getDocuments, getSourcePreview, summarizeDocument,
     generateFlashcards, studyAssist, compareDocuments
 } from '../services/api'
 import { useQuizJob, QUIZ_JOB_STATES } from '../context/QuizJobContext'
@@ -92,6 +92,9 @@ export default function AITools() {
                 />
             ) : (
                 <>
+                    {activeTab !== 'compare' && selectedDocId && (
+                        <SourcePreviewCard documentId={selectedDocId} />
+                    )}
                     {activeTab === 'summarizer' && (
                         <SummarizerTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} />
                     )}
@@ -119,6 +122,102 @@ export default function AITools() {
         </div>
     )
 }
+
+function SourcePreviewCard({ documentId }) {
+    const [preview, setPreview] = useState(null)
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
+    const [expanded, setExpanded] = useState(false)
+
+    useEffect(() => {
+        if (!documentId) return
+        let active = true
+        setLoading(true)
+        setError('')
+        getSourcePreview(documentId)
+            .then((data) => {
+                if (active) setPreview(data)
+            })
+            .catch((err) => {
+                if (active) {
+                    setPreview(null)
+                    setError(err.response?.data?.error || 'Unable to preview academic source.')
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false)
+            })
+        return () => {
+            active = false
+        }
+    }, [documentId])
+
+    if (loading && !preview) {
+        return (
+            <GlassCard className="px-4 py-3 text-xs text-[var(--text-muted)] flex items-center gap-2">
+                <Loader2 size={14} className="animate-spin text-[var(--accent-cyan)]" /> Inspecting extracted academic source...
+            </GlassCard>
+        )
+    }
+
+    if (error) {
+        return (
+            <GlassCard className="px-4 py-3 border-amber-500/30 text-xs text-amber-600 dark:text-amber-300 flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" /> {error}
+            </GlassCard>
+        )
+    }
+
+    if (!preview) return null
+
+    return (
+        <GlassCard className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                    <StatusBadge tone="ai" dot={false}>Verified Source</StatusBadge>
+                    <span className="font-semibold text-[var(--text-primary)]">{preview.document_name}</span>
+                    <span className="text-[var(--text-muted)]">•</span>
+                    <span className="text-[var(--text-secondary)]">{preview.pages_available} pages</span>
+                    <span className="text-[var(--text-muted)]">•</span>
+                    <span className="text-[var(--text-secondary)]">{preview.retrieved_chunks_count} academic chunks sampled</span>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setExpanded((v) => !v)}
+                    className="text-xs font-medium text-[var(--accent-primary)] hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                    {expanded ? 'Hide retrieved text' : 'Preview retrieved academic text'}
+                    <ChevronDown size={14} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                </button>
+            </div>
+
+            {preview.detected_topics && preview.detected_topics.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-[var(--text-muted)] mr-1">Detected topics:</span>
+                    {preview.detected_topics.slice(0, 6).map((t) => (
+                        <StatusBadge key={t} tone="neutral" dot={false} className="text-[10px]">
+                            {t}
+                        </StatusBadge>
+                    ))}
+                </div>
+            )}
+
+            {expanded && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-subtle)] max-h-60 overflow-y-auto">
+                    {preview.chunks.map((c) => (
+                        <div key={c.chunk_id} className="p-3 rounded-xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)] text-xs space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--accent-cyan)]">
+                                Page {c.page_number || 'N/A'} • Chunk #{c.chunk_id}
+                            </span>
+                            <p className="text-[var(--text-secondary)] leading-relaxed line-clamp-4">{c.preview}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </GlassCard>
+    )
+}
+
 
 function CitationBadges({ citations }) {
     if (!citations || citations.length === 0) return null
