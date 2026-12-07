@@ -3,20 +3,15 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { ArrowRight, Lock, Mail, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import AuthLayout from '../components/auth/AuthLayout'
+import { useAuthTransition } from '../components/auth/AuthRouteShell'
 import GlassCard from '../components/ui/GlassCard'
 import { Button } from '../components/ui/button'
-
-const LOGIN_STEPS = [
-    '01 — Access your workspace',
-    '02 — Explore your documents',
-    '03 — Continue your AI conversations',
-]
 
 export default function Login() {
     const navigate = useNavigate()
     const location = useLocation()
     const { login, isAuthenticated } = useAuth()
+    const authTransition = useAuthTransition()
     const prefersReduced = useReducedMotion()
 
     const [email, setEmail] = useState('')
@@ -60,12 +55,7 @@ export default function Login() {
     }
 
     return (
-        <AuthLayout
-            heading="Welcome Back."
-            description="Your knowledge workspace is ready. Sign in and continue discovering insights from your documents."
-            steps={LOGIN_STEPS}
-        >
-            <GlassCard variant="elevated" className="w-full p-7 sm:p-8 space-y-6 rounded-2xl">
+        <GlassCard variant="elevated" className="w-full p-7 sm:p-8 space-y-6 rounded-2xl">
                 <div>
                     <h2 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Welcome Back</h2>
                     <p className="text-sm text-[var(--text-secondary)] mt-1">
@@ -156,11 +146,19 @@ export default function Login() {
 
                 <p className="text-xs text-center text-[var(--text-secondary)]">
                     New to RAG Assistant?{' '}
-                    <Link to="/register" className="text-[var(--accent-primary)] font-semibold hover:underline">
+                    <Link
+                        to="/register"
+                        onClick={(e) => {
+                            if (authTransition) {
+                                e.preventDefault()
+                                authTransition.switchAuthMode('/register')
+                            }
+                        }}
+                        className="text-[var(--accent-primary)] font-semibold hover:underline"
+                    >
                         Create an account
                     </Link>
                 </p>
             </GlassCard>
-        </AuthLayout>
     )
 }

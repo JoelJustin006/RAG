@@ -6,19 +6,14 @@ import {
     AlertCircle, CheckCircle2, Eye, EyeOff, Loader2
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import AuthLayout from '../components/auth/AuthLayout'
+import { useAuthTransition } from '../components/auth/AuthRouteShell'
 import GlassCard from '../components/ui/GlassCard'
 import { Button } from '../components/ui/button'
-
-const REGISTER_STEPS = [
-    '01 — Create your account',
-    '02 — Build your knowledge space',
-    '03 — Start exploring with AI',
-]
 
 export default function Register() {
     const navigate = useNavigate()
     const { register, isAuthenticated } = useAuth()
+    const authTransition = useAuthTransition()
     const prefersReduced = useReducedMotion()
 
     const [firstName, setFirstName] = useState('')
@@ -85,12 +80,7 @@ export default function Register() {
     }
 
     return (
-        <AuthLayout
-            heading="Build Your Knowledge Space."
-            description="Bring your documents together, discover connections and unlock intelligent answers with your personal AI assistant."
-            steps={REGISTER_STEPS}
-        >
-            <GlassCard variant="elevated" className="w-full p-7 sm:p-8 space-y-5 rounded-2xl">
+        <GlassCard variant="elevated" className="w-full p-7 sm:p-8 space-y-5 rounded-2xl">
                 <div>
                     <h2 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Create Your Account</h2>
                     <p className="text-sm text-[var(--text-secondary)] mt-1">
@@ -251,11 +241,19 @@ export default function Register() {
 
                 <p className="text-xs text-center text-[var(--text-secondary)]">
                     Already have an account?{' '}
-                    <Link to="/login" className="text-[var(--accent-primary)] font-semibold hover:underline">
+                    <Link
+                        to="/login"
+                        onClick={(e) => {
+                            if (authTransition) {
+                                e.preventDefault()
+                                authTransition.switchAuthMode('/login')
+                            }
+                        }}
+                        className="text-[var(--accent-primary)] font-semibold hover:underline"
+                    >
                         Sign in
                     </Link>
                 </p>
             </GlassCard>
-        </AuthLayout>
     )
 }

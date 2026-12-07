@@ -5,6 +5,7 @@ import { ChatProvider } from './context/ChatContext'
 import { AIToolsJobProvider } from './context/AIToolsJobContext'
 import { ToastProvider } from './components/ui/Toast'
 import { CameraTransitionProvider } from './context/CameraTransitionContext'
+import AuthRouteShell from './components/auth/AuthRouteShell'
 import Layout from './components/layout/Layout'
 import Landing from './pages/Landing'
 
@@ -81,8 +82,10 @@ export default function App() {
                   <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route path="/" element={<Landing />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
+              <Route element={<AuthRouteShell />}>
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+              </Route>
               <Route
                 element={
                   <ProtectedRoute>
