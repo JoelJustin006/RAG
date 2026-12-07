@@ -104,7 +104,7 @@ def _strip_repeated_headers_footers(pages):
         for c in candidates:
             edge_counts[c] += 1
 
-    threshold = max(3, int(len(pages) * 0.5))
+    threshold = max(2, int(len(pages) * 0.5))
     repeated = {k for k, cnt in edge_counts.items() if cnt >= threshold}
     if not repeated:
         return pages

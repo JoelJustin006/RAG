@@ -59,9 +59,9 @@ def _is_boilerplate_chunk(text):
             explanatory_sentences += 1
 
     total_signals = contact_hits + phrase_hits
-    if total_signals >= 3 and explanatory_sentences <= 3:
+    if total_signals >= 3 and explanatory_sentences <= 1:
         return True
-    if contact_hits >= 2 and explanatory_sentences <= 2:
+    if contact_hits >= 2 and explanatory_sentences <= 1:
         return True
     if phrase_hits >= 2 and explanatory_sentences == 0:
         return True
