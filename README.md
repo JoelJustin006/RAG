@@ -14,6 +14,67 @@ A full-stack local Retrieval-Augmented Generation (RAG) workspace built with **R
 
 ---
 
+## Screenshots
+
+Explore the Personal RAG Assistant interface and its key features.
+
+### 1. Homepage
+
+![Homepage](screenshots/Home.png)
+
+### 2. Dashboard
+
+![Homepage](screenshots/Dashboard.png)
+
+### 3. Sign In
+
+![Homepage](screenshots/Sign_In.png)
+
+### 4. AI Workspace Dashboard
+
+![AI Workspace Dashboard](screenshots/Dashboard.png)
+
+### 5. AI Chat
+
+![AI Chat](screenshots/Chat.png)
+
+### 6. Documents & PDF Viewer
+
+![Documents and PDF Viewer](screenshots/Documents.png)
+
+### 7. Collections
+
+![Collections](screenshots/Collections.png)
+
+### 8. Semantic & Keyword Search
+
+![Semantic and Keyword Search](screenshots/Search.png)
+
+### 9. AI Tools
+
+![AI Tools](screenshots/AI_Tools.png)
+
+### 10. Settings
+
+![Settings](screenshots/Settings.png)
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite |
+| Backend | Python, Flask |
+| Database | PostgreSQL 16 |
+| Vector Search | pgvector, HNSW |
+| LLM Runtime | Ollama |
+| Generation Model | llama3.2:3b |
+| Embedding Model | nomic-embed-text |
+| Data Visualization | Recharts |
+
+---
+
 ## Prerequisites (Windows 11)
 
 1. **Python 3.11+**
@@ -66,6 +127,8 @@ UPLOAD_FOLDER=uploads
 MAX_CONTENT_LENGTH=26214400
 ```
 
+**Security note:** Replace the default secret key and database credentials with your own secure values. Never commit your `.env` file to GitHub.
+
 ### 4. Pull Required Ollama Models
 
 ```powershell
@@ -101,7 +164,7 @@ npm install
 
 ## Starting the Application
 
-Open two PowerShell terminals in the project root:
+Open two PowerShell terminals in the project root.
 
 **Terminal 1 — Start Flask Backend (`http://127.0.0.1:5000`):**
 
@@ -118,3 +181,39 @@ npm run dev
 ```
 
 Then open **http://localhost:5173** in your browser.
+
+---
+
+## Project Structure
+
+```text
+RAG/
+├── backend/
+│   ├── app/
+│   ├── requirements.txt
+│   └── run.py
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   └── package.json
+├── screenshots/
+│   ├── homepage.png
+│   ├── dashboard.png
+│   ├── ai-chat.png
+│   ├── documents.png
+│   ├── collections.png
+│   ├── semantic-search.png
+│   ├── ai-tools.png
+│   ├── quiz-generator.png
+│   ├── flashcards.png
+│   ├── study-mode.png
+│   └── settings.png
+├── .env.example
+└── README.md
+```
+
+---
+
+## License
+
+Add your preferred open-source license here if you intend to distribute the project publicly.
