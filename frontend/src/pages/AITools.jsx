@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
-    FileText, HelpCircle, Layers, GraduationCap, GitCompare,
     Sparkles, Loader2, CheckCircle2, XCircle, ChevronLeft, ChevronRight,
-    Eye, Award, AlertCircle, BookOpen
+    Eye, Award, AlertCircle, BookOpen, RefreshCw, FileText, HelpCircle,
+    Layers, GraduationCap, GitCompare
 } from 'lucide-react'
 import {
-    getDocuments, summarizeDocument, generateQuiz,
+    getDocuments, summarizeDocument,
     generateFlashcards, studyAssist, compareDocuments
 } from '../services/api'
+import { useQuizJob, QUIZ_JOB_STATES } from '../context/QuizJobContext'
 import GlassCard from '../components/ui/GlassCard'
 import StatusBadge from '../components/ui/StatusBadge'
 import { Button } from '../components/ui/button'
@@ -23,7 +24,10 @@ const TABS = [
 ]
 
 export default function AITools() {
-    const [activeTab, setActiveTab] = useState('summarizer')
+    const { job } = useQuizJob()
+    const [activeTab, setActiveTab] = useState(() =>
+        job.status !== QUIZ_JOB_STATES.IDLE ? 'quiz' : 'summarizer'
+    )
     const [documents, setDocuments] = useState([])
     const [selectedDocId, setSelectedDocId] = useState('')
 
@@ -250,42 +254,50 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
 }
 
 function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }) {
-    const [difficulty, setDifficulty] = useState('medium')
-    const [numQuestions, setNumQuestions] = useState('5')
-    const [topic, setTopic] = useState('')
-    const [loading, setLoading] = useState(false)
-    const [quiz, setQuiz] = useState(null)
-    const [answers, setAnswers] = useState({})
-    const [submitted, setSubmitted] = useState(false)
-    const [error, setError] = useState('')
+    const {
+        job,
+        isGenerating,
+        answers,
+        setAnswers,
+        submitted,
+        setSubmitted,
+        startQuizGeneration,
+        retryQuizGeneration,
+    } = useQuizJob()
+
+    const [difficulty, setDifficulty] = useState(() => job.difficulty || 'medium')
+    const [numQuestions, setNumQuestions] = useState(() => String(job.numQuestions || 5))
+    const [topic, setTopic] = useState(() => job.topic || '')
+
+    useEffect(() => {
+        if (job.status !== QUIZ_JOB_STATES.IDLE && job.documentId) {
+            setSelectedDocId(job.documentId)
+            setDifficulty(job.difficulty || 'medium')
+            setNumQuestions(String(job.numQuestions || 5))
+            setTopic(job.topic || '')
+        }
+    }, [job.id])
 
     const handleGenerate = async (e) => {
         e.preventDefault()
-        setLoading(true)
-        setError('')
-        setAnswers({})
-        setSubmitted(false)
-        try {
-            const data = await generateQuiz({
-                document_id: parseInt(selectedDocId, 10),
-                difficulty,
-                num_questions: parseInt(numQuestions, 10),
-                topic: topic.trim() || null,
-            })
-            setQuiz(data)
-        } catch (err) {
-            setError(err.response?.data?.error || err.message)
-        } finally {
-            setLoading(false)
-        }
+        if (isGenerating) return
+        const doc = documents.find((d) => String(d.id) === String(selectedDocId))
+        await startQuizGeneration({
+            documentId: selectedDocId,
+            documentName: doc?.original_filename || '',
+            difficulty,
+            numQuestions,
+            topic,
+        })
     }
 
+    const quiz = job.result
     const score = quiz ? quiz.questions.reduce((acc, q, idx) => acc + (answers[idx] === q.correct_index ? 1 : 0), 0) : 0
 
     const handleSubmitQuiz = () => {
         setSubmitted(true)
         if (quiz?.questions?.length) {
-            onQuizComplete(quiz.document_name, score, quiz.questions.length, difficulty)
+            onQuizComplete(quiz.document_name, score, quiz.questions.length, job.difficulty || difficulty)
         }
     }
 
@@ -295,13 +307,13 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
                 <form onSubmit={handleGenerate} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
-                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} disabled={isGenerating} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
                             {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Difficulty</label>
-                        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                        <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} disabled={isGenerating} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
                             <option value="easy">Easy</option>
                             <option value="medium">Medium</option>
                             <option value="hard">Hard</option>
@@ -309,20 +321,60 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Questions</label>
-                        <input type="number" min="1" max="10" value={numQuestions} onChange={(e) => setNumQuestions(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                        <input type="number" min="1" max="10" value={numQuestions} onChange={(e) => setNumQuestions(e.target.value)} disabled={isGenerating} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Topic (optional)</label>
-                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="All topics" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} disabled={isGenerating} placeholder="All topics" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                     </div>
-                    <Button type="submit" variant="aurora" disabled={loading}>
-                        {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                        {loading ? 'Generating...' : 'Generate Quiz'}
+                    <Button type="submit" variant="aurora" disabled={isGenerating}>
+                        {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                        {isGenerating ? 'Generating quiz...' : 'Generate Quiz'}
                     </Button>
                 </form>
             </GlassCard>
 
-            {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            {isGenerating && (
+                <GlassCard className="p-5 flex flex-wrap items-center justify-between gap-3 border-[var(--accent-cyan)]/35">
+                    <div className="flex items-center gap-3 text-sm text-[var(--text-primary)]">
+                        <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)] shrink-0" />
+                        <div>
+                            <p className="font-medium">Generating quiz...{job.topic ? ` (${job.topic})` : ''}</p>
+                            <p className="text-xs text-[var(--text-muted)]">
+                                You can switch to Documents, Chat, or Collections — generation will continue in the background.
+                            </p>
+                        </div>
+                    </div>
+                    <StatusBadge tone="ai" pulse>Generating</StatusBadge>
+                </GlassCard>
+            )}
+
+            {job.status === QUIZ_JOB_STATES.FAILED && job.error && (
+                <GlassCard className="p-4 border-rose-500/30 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-sm text-rose-500 flex items-center gap-2">
+                        <AlertCircle size={16} className="shrink-0" />
+                        <span>{job.error}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <StatusBadge tone="error">Failed</StatusBadge>
+                        <Button type="button" variant="glass" size="sm" onClick={retryQuizGeneration} disabled={isGenerating}>
+                            <RefreshCw size={14} /> Retry
+                        </Button>
+                    </div>
+                </GlassCard>
+            )}
+
+            {job.status === QUIZ_JOB_STATES.COMPLETED && quiz && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                        <StatusBadge tone="ok">Completed</StatusBadge>
+                        <span>
+                            {quiz.document_name} • {quiz.questions.length} questions
+                            {job.topic ? ` • Topic: ${job.topic}` : ''}
+                        </span>
+                    </div>
+                </div>
+            )}
 
             {quiz && (
                 <div className="space-y-4">

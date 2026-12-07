@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ChatProvider } from './context/ChatContext'
+import { QuizJobProvider } from './context/QuizJobContext'
 import { ToastProvider } from './components/ui/Toast'
 import { CameraTransitionProvider } from './context/CameraTransitionContext'
 import Layout from './components/layout/Layout'
@@ -46,7 +47,8 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <ChatProvider>
-            <CameraTransitionProvider>
+            <QuizJobProvider>
+              <CameraTransitionProvider>
               <Suspense fallback={<PageFallback />}>
             <Routes>
               <Route path="/" element={<Landing />} />
@@ -72,6 +74,7 @@ export default function App() {
             </Routes>
             </Suspense>
             </CameraTransitionProvider>
+            </QuizJobProvider>
           </ChatProvider>
         </AuthProvider>
       </ToastProvider>

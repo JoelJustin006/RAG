@@ -51,6 +51,10 @@ def get_scoped_chunks(
             document_id=doc.id,
             owner_id=owner_id,
         )
+        if not retrieved:
+            raise ValueError(
+                f"No relevant passages found in '{doc.original_filename}' for topic '{section_query.strip()}'."
+            )
         chunks = [
             {
                 "id": r["id"],
@@ -90,11 +94,30 @@ def _format_context(doc_name, chunks, label_prefix="Doc"):
 
 
 def _extract_json(raw_text):
+    if not raw_text or not raw_text.strip():
+        raise ValueError("The AI model returned an empty response. Please try again.")
     text = raw_text.strip()
     fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
     if fence:
         text = fence.group(1).strip()
-    return json.loads(text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        obj_start = text.find("{")
+        obj_end = text.rfind("}")
+        if obj_start != -1 and obj_end > obj_start:
+            try:
+                return json.loads(text[obj_start : obj_end + 1])
+            except json.JSONDecodeError:
+                pass
+        arr_start = text.find("[")
+        arr_end = text.rfind("]")
+        if arr_start != -1 and arr_end > arr_start:
+            try:
+                return json.loads(text[arr_start : arr_end + 1])
+            except json.JSONDecodeError:
+                pass
+        raise ValueError("The AI model returned an invalid JSON format. Please try again.")
 
 
 def summarize_document(doc_id, owner_id="default", scope="complete", page_start=None, page_end=None, section_query=None, style="detailed"):
@@ -179,11 +202,39 @@ def generate_quiz(doc_id, owner_id="default", difficulty="medium", num_questions
         messages,
         model=DEFAULT_MODEL,
         stream=False,
-        options={"num_predict": 1024, "temperature": 0.2},
+        options={"num_predict": 1536, "temperature": 0.2},
         response_format="json",
     )
-    parsed = _extract_json(res["message"]["content"])
-    questions = parsed.get("questions", [])[:num_questions]
+    parsed = _extract_json(res.get("message", {}).get("content", ""))
+    raw_questions = parsed if isinstance(parsed, list) else (parsed.get("questions", []) if isinstance(parsed, dict) else [])
+
+    questions = []
+    for q in raw_questions[:num_questions]:
+        if not isinstance(q, dict):
+            continue
+        q_text = str(q.get("question") or "").strip()
+        raw_opts = q.get("options") or []
+        if not q_text or not isinstance(raw_opts, list):
+            continue
+        options = [str(o).strip() for o in raw_opts if str(o).strip()]
+        if len(options) < 2:
+            continue
+        try:
+            idx = int(q.get("correct_index", 0))
+        except (TypeError, ValueError):
+            idx = 0
+        idx = max(0, min(len(options) - 1, idx))
+        questions.append({
+            "question": q_text,
+            "options": options,
+            "correct_index": idx,
+            "explanation": str(q.get("explanation") or "").strip(),
+            "page_number": q.get("page_number"),
+        })
+
+    if not questions:
+        raise ValueError("No valid quiz questions could be generated from this document. Please try again.")
+
     return {
         "document_name": doc.original_filename,
         "difficulty": difficulty,
