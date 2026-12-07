@@ -140,40 +140,45 @@ def chat_stream():
     # 3. Retrieve Context only when needed (skip for simple greetings or when no chunks exist)
     chunks = []
     retrieval_error = None
-    if collection_id and not document_id:
-        has_indexed_chunks = (
-            db.session.query(DocumentChunk.id)
-            .join(Document, DocumentChunk.document_id == Document.id)
-            .join(CollectionDocument, CollectionDocument.document_id == Document.id)
-            .join(Collection, Collection.id == CollectionDocument.collection_id)
-            .filter(
-                CollectionDocument.collection_id == int(collection_id),
-                Collection.owner_id == owner_id,
-                DocumentChunk.embedding.isnot(None),
-            )
-            .first()
-            is not None
-        )
-        if not has_indexed_chunks and not _is_simple_greeting(query):
-            retrieval_error = "This collection has no indexed documents yet. Add indexed documents to this collection first."
-    else:
-        has_indexed_chunks = (
-            db.session.query(DocumentChunk.id)
-            .join(Document, DocumentChunk.document_id == Document.id)
-            .filter(Document.owner_id == owner_id, DocumentChunk.embedding.isnot(None))
-            .first()
-            is not None
-        )
-
     is_overview = _is_overview_query(query)
-    should_retrieve = (bool(document_id) or bool(collection_id) or not _is_simple_greeting(query)) and has_indexed_chunks
+    is_greeting = _is_simple_greeting(query)
+    has_indexed_chunks = False
+
+    if bool(document_id) or bool(collection_id) or not is_greeting:
+        if collection_id and not document_id:
+            has_indexed_chunks = (
+                db.session.query(DocumentChunk.id)
+                .join(Document, DocumentChunk.document_id == Document.id)
+                .join(CollectionDocument, CollectionDocument.document_id == Document.id)
+                .join(Collection, Collection.id == CollectionDocument.collection_id)
+                .filter(
+                    CollectionDocument.collection_id == int(collection_id),
+                    Collection.owner_id == owner_id,
+                    DocumentChunk.embedding.isnot(None),
+                )
+                .first()
+                is not None
+            )
+            if not has_indexed_chunks and not is_greeting:
+                retrieval_error = "This collection has no indexed documents yet. Add indexed documents to this collection first."
+        else:
+            has_indexed_chunks = (
+                db.session.query(DocumentChunk.id)
+                .join(Document, DocumentChunk.document_id == Document.id)
+                .filter(Document.owner_id == owner_id, DocumentChunk.embedding.isnot(None))
+                .first()
+                is not None
+            )
+
+    should_retrieve = (bool(document_id) or bool(collection_id) or not is_greeting) and has_indexed_chunks
 
     user_settings = AppSettings.query.filter_by(owner_id=owner_id).first()
     active_model = user_settings.generation_model if user_settings else "llama3.2:3b"
     active_top_k = user_settings.retrieval_top_k if user_settings else 3
     active_threshold = user_settings.similarity_threshold if user_settings else 0.45
+    configured_ctx = user_settings.context_num_ctx if user_settings else 2048
     active_options = {
-        "num_ctx": user_settings.context_num_ctx if user_settings else 4096,
+        "num_ctx": configured_ctx if is_overview else min(configured_ctx, 2048),
         "num_predict": user_settings.max_output_tokens if user_settings else 512,
         "temperature": user_settings.temperature if user_settings else 0.3,
     }
@@ -254,7 +259,7 @@ def chat_stream():
                 options=active_options,
             )
 
-            for line in response_stream.iter_lines():
+            for line in response_stream.iter_lines(chunk_size=1):
                 if not line:
                     continue
                 decoded_line = json.loads(line.decode('utf-8'))

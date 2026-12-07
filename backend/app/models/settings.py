@@ -33,7 +33,7 @@ class AppSettings(db.Model):
     chunk_overlap = db.Column(db.Integer, nullable=False, default=100)
     retrieval_top_k = db.Column(db.Integer, nullable=False, default=3)
     similarity_threshold = db.Column(db.Float, nullable=False, default=0.45)
-    context_num_ctx = db.Column(db.Integer, nullable=False, default=4096)
+    context_num_ctx = db.Column(db.Integer, nullable=False, default=2048)
     max_output_tokens = db.Column(db.Integer, nullable=False, default=512)
     temperature = db.Column(db.Float, nullable=False, default=0.3)
 

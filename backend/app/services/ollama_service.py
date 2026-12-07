@@ -8,12 +8,13 @@ logger = logging.getLogger(__name__)
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_CONNECT_TIMEOUT = int(os.getenv("OLLAMA_CONNECT_TIMEOUT", "10"))
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
-OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "10m")
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
 OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_MAX_TOKENS", "512"))
-OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "4096"))
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
 OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))
 
 _validated_models = set()
+_session = requests.Session()
 
 class OllamaError(Exception):
     pass
@@ -42,7 +43,7 @@ def _get_base_url():
 
 def check_status():
     try:
-        res = requests.get(f"{_get_base_url()}/api/tags", timeout=5)
+        res = _session.get(f"{_get_base_url()}/api/tags", timeout=5)
         res.raise_for_status()
         return True
     except (ConnectionError, Timeout):
@@ -52,7 +53,7 @@ def check_status():
 
 def list_models():
     try:
-        res = requests.get(f"{_get_base_url()}/api/tags", timeout=10)
+        res = _session.get(f"{_get_base_url()}/api/tags", timeout=10)
         res.raise_for_status()
         return res.json().get("models", [])
     except (ConnectionError, Timeout):
@@ -66,7 +67,7 @@ def validate_model(model_name):
     if cache_key in _validated_models:
         return True
     try:
-        res = requests.post(f"{base_url}/api/show", json={"name": model_name}, timeout=5)
+        res = _session.post(f"{base_url}/api/show", json={"name": model_name}, timeout=5)
         if res.status_code == 200:
             _validated_models.add(cache_key)
             return True
@@ -80,7 +81,7 @@ def generate_embedding(text, model="nomic-embed-text"):
 
     base_url = _get_base_url()
     try:
-        res = requests.post(
+        res = _session.post(
             f"{base_url}/api/embed",
             json={
                 "model": model,
@@ -111,7 +112,7 @@ def generate_embeddings_batch(texts, model="nomic-embed-text"):
 
     base_url = _get_base_url()
     try:
-        res = requests.post(
+        res = _session.post(
             f"{base_url}/api/embed",
             json={
                 "model": model,
@@ -159,7 +160,7 @@ def generate_chat(messages, model="qwen3:4b", stream=False, options=None, respon
 
     base_url = _get_base_url()
     try:
-        res = requests.post(
+        res = _session.post(
             f"{base_url}/api/chat",
             json=payload,
             stream=stream,
