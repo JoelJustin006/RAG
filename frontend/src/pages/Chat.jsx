@@ -385,6 +385,27 @@ export default function Chat() {
                                         <div className="flex items-center gap-1 mt-1.5">
                                             <button
                                                 type="button"
+                                                onClick={() => copyToClipboard(msg.content, idx)}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] cursor-pointer transition-colors"
+                                                title="Copy"
+                                                aria-label={copiedId === idx ? 'Copied!' : 'Copy message'}
+                                            >
+                                                {copiedId === idx ? (
+                                                    <>
+                                                        <Check size={13} className="text-emerald-500" />
+                                                        <span className="text-emerald-500 font-medium">Copied!</span>
+                                                    </>
+                                                ) : copyErrorId === idx ? (
+                                                    <span className="text-rose-400 font-medium">Copy failed</span>
+                                                ) : (
+                                                    <>
+                                                        <Copy size={13} />
+                                                        <span>Copy</span>
+                                                    </>
+                                                )}
+                                            </button>
+                                            <button
+                                                type="button"
                                                 onClick={() => startEditing(idx, msg.content)}
                                                 disabled={isLoading}
                                                 className="inline-flex items-center gap-1 px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] disabled:opacity-40 cursor-pointer transition-colors"
