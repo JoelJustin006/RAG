@@ -343,11 +343,10 @@ export default function Settings() {
                             <button
                                 key={sec.id}
                                 onClick={() => setActiveSection(sec.id)}
-                                className={`motion-minimal-row w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium border cursor-pointer ${
-                                    active
+                                className={`motion-minimal-row w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium border cursor-pointer ${active
                                         ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] border-[var(--accent-primary)]/30'
                                         : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]/70 hover:text-[var(--text-primary)]'
-                                }`}
+                                    }`}
                             >
                                 <Icon size={17} /> {sec.label}
                             </button>
@@ -559,11 +558,10 @@ export default function Settings() {
                                             key={opt.id}
                                             type="button"
                                             onClick={() => handleThemeChange(opt.id)}
-                                            className={`btn-floating p-4 rounded-xl border text-left flex items-center gap-3 cursor-pointer ${
-                                                active
+                                            className={`btn-floating p-4 rounded-xl border text-left flex items-center gap-3 cursor-pointer ${active
                                                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
                                                     : 'border-[var(--border-subtle)] bg-[var(--surface-secondary)]/50 hover:border-[var(--border-hover)]'
-                                            }`}
+                                                }`}
                                         >
                                             <Icon size={20} />
                                             <span className="font-medium text-sm">{opt.label}</span>
@@ -669,7 +667,7 @@ export default function Settings() {
                                         <Terminal size={13} /> Model Setup Instructions
                                     </h4>
                                     <pre className="text-xs p-3.5 rounded-2xl bg-[#09090B] text-zinc-100 border border-white/10 overflow-x-auto">
-{`ollama serve
+                                        {`ollama serve
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text`}
                                     </pre>

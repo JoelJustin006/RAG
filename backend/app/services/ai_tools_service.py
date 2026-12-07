@@ -6,6 +6,67 @@ from .ollama_service import generate_chat
 
 DEFAULT_MODEL = "llama3.2:3b"
 
+ACADEMIC_GROUNDING_INSTRUCTION = (
+    "You are an academic study assistant. Generate the requested study material exclusively from the "
+    "relevant academic content retrieved from the user's selected PDF documents.\n"
+    "Treat institutional metadata, document metadata, cover-page details, accreditation, affiliation, "
+    "contact information, and repeated headers or footers as non-academic information unless they are "
+    "explicitly relevant to the academic subject.\n"
+    "Do not invent topics, definitions, facts, examples, or answers that are not supported by the "
+    "retrieved document content.\n"
+    "Preserve the document's academic terminology, topic structure, and level of detail.\n"
+    "If the retrieved content is insufficient to fulfil the request, clearly state that more relevant "
+    "document content is required instead of generating unrelated material."
+)
+
+_EMAIL_RE = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')
+_URL_RE = re.compile(r'(?:https?://|www\.)\S+', re.IGNORECASE)
+_PHONE_RE = re.compile(r'(?:\+?\d[\d\s\-]{7,14}\d|\b(?:ph|tel|mob|phone|fax)\s*[:\-]?\s*\d+)', re.IGNORECASE)
+_BOILERPLATE_PHRASES_RE = re.compile(
+    r'\b(?:'
+    r'affiliated\s+to|accredited\s+by|naac|nba|aicte|ugc|iso\s*\d+|'
+    r'autonomous\s+institute|institute\s+of\s+technology|college\s+of\s+engineering|'
+    r'all\s+rights\s+reserved|copyright\s*©?|prepared\s+by|compiled\s+by|'
+    r'academic\s+year|approved\s+by|pin\s*code|pincode|website\s*:|e-?mail\s*:|'
+    r'vision\s+of\s+the\s+department|mission\s+of\s+the\s+department'
+    r')\b',
+    re.IGNORECASE,
+)
+
+
+def _is_boilerplate_chunk(text):
+    """
+    Detect chunks dominated by institutional cover-page metadata, contact details,
+    or accreditation boilerplate rather than academic subject matter.
+    """
+    if not text or not text.strip():
+        return True
+
+    stripped = text.strip()
+    contact_hits = (
+        len(_EMAIL_RE.findall(stripped))
+        + len(_URL_RE.findall(stripped))
+        + len(_PHONE_RE.findall(stripped))
+    )
+    phrase_hits = len(_BOILERPLATE_PHRASES_RE.findall(stripped))
+
+    # Count genuine explanatory sentences (sentences with >= 8 alphabetic words)
+    sentences = re.split(r'[.!?]\s+|\n+', stripped)
+    explanatory_sentences = 0
+    for s in sentences:
+        alpha_words = [w for w in s.split() if sum(c.isalpha() for c in w) >= 2]
+        if len(alpha_words) >= 8 and not _BOILERPLATE_PHRASES_RE.search(s):
+            explanatory_sentences += 1
+
+    total_signals = contact_hits + phrase_hits
+    if total_signals >= 3 and explanatory_sentences <= 3:
+        return True
+    if contact_hits >= 2 and explanatory_sentences <= 2:
+        return True
+    if phrase_hits >= 2 and explanatory_sentences == 0:
+        return True
+    return False
+
 
 def _sample_chunks(chunks, max_chunks=8, max_chars_per_chunk=450):
     if len(chunks) <= max_chunks:
@@ -17,12 +78,15 @@ def _sample_chunks(chunks, max_chunks=8, max_chars_per_chunk=450):
 
     result = []
     for c in selected:
-        text = c.content.strip()
+        raw_text = c.content if hasattr(c, "content") else c["content"]
+        page_num = c.page_number if hasattr(c, "page_number") else c.get("page_number")
+        cid = c.id if hasattr(c, "id") else c.get("id")
+        text = raw_text.strip()
         if len(text) > max_chars_per_chunk:
             text = text[:max_chars_per_chunk].rsplit(" ", 1)[0] + "..."
         result.append({
-            "id": c.id,
-            "page_number": c.page_number,
+            "id": cid,
+            "page_number": page_num,
             "content": text,
         })
     return result
@@ -47,13 +111,14 @@ def get_scoped_chunks(
     if scope == "section" and section_query and section_query.strip():
         retrieved = retrieve_relevant_chunks(
             section_query.strip(),
-            top_k=min(max_chunks, 5),
+            top_k=min(max_chunks * 2, 12),
             document_id=doc.id,
             owner_id=owner_id,
         )
-        if not retrieved:
+        academic = [r for r in retrieved if not _is_boilerplate_chunk(r["content"])]
+        if not academic:
             raise ValueError(
-                f"No relevant passages found in '{doc.original_filename}' for topic '{section_query.strip()}'."
+                f"No relevant academic passages found in '{doc.original_filename}' for topic '{section_query.strip()}'."
             )
         chunks = [
             {
@@ -61,7 +126,7 @@ def get_scoped_chunks(
                 "page_number": r["page_number"],
                 "content": r["content"][:max_chars] + ("..." if len(r["content"]) > max_chars else ""),
             }
-            for r in retrieved
+            for r in academic[:max_chunks]
         ]
         return doc, chunks
 
@@ -76,7 +141,20 @@ def get_scoped_chunks(
     if not raw_chunks:
         raise ValueError("No text chunks found for the selected document scope.")
 
-    return doc, _sample_chunks(raw_chunks, max_chunks=max_chunks, max_chars_per_chunk=max_chars)
+    academic_chunks = [c for c in raw_chunks if not _is_boilerplate_chunk(c.content)]
+    if not academic_chunks:
+        raise ValueError(
+            f"Insufficient academic content found in '{doc.original_filename}'. "
+            "The selected pages appear to contain only cover-page or institutional metadata."
+        )
+
+    sampled = _sample_chunks(academic_chunks, max_chunks=max_chunks, max_chars_per_chunk=max_chars)
+    total_chars = sum(len(c["content"]) for c in sampled)
+    if total_chars < 60:
+        raise ValueError(
+            f"Extracted academic content from '{doc.original_filename}' is too brief to generate reliable study material."
+        )
+    return doc, sampled
 
 
 def _format_context(doc_name, chunks, label_prefix="Doc"):
@@ -129,33 +207,41 @@ def summarize_document(doc_id, owner_id="default", scope="complete", page_start=
         page_end=page_end,
         section_query=section_query,
         max_chunks=8,
-        max_chars=420,
+        max_chars=480,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
-    style_instruction = {
-        "short": "Write a concise 1-paragraph summary (3-5 sentences) capturing the core purpose and main topics.",
-        "detailed": "Write a well-structured, detailed summary organized by topic with clear headings and page citations like (Page X).",
-        "bullets": "Write a clear bullet-point summary covering all key topics, concepts, and details, citing (Page X) where applicable.",
-    }.get(style, "Write a clear, structured summary citing (Page X).")
+    style_instructions = {
+        "short": "Provide a concise 1-2 paragraph summary of the core academic concepts and definitions.",
+        "detailed": (
+            "Provide a comprehensive, well-structured academic summary following the document's topic sequence, "
+            "preserving key definitions, concepts, subtopics, examples, and exam-relevant takeaways."
+        ),
+        "bullets": (
+            "Provide a clear bullet-point summary organized by academic topic, highlighting key definitions, "
+            "principles, and examples."
+        ),
+    }
 
     messages = [
         {
             "role": "system",
             "content": (
-                "You are an academic & technical document summarizer. "
-                "Base your summary strictly on the provided document excerpts. "
-                "Cite page numbers like (Page X) when referencing specific points. "
-                "Do not invent information not present in the excerpts."
+                f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
+                "Always cite supporting page numbers inline as (Page X). "
+                "Do not summarize institutional cover pages, accreditation, or contact details."
             ),
         },
         {
             "role": "user",
-            "content": f"Document: {doc.original_filename}\nStyle: {style_instruction}\n\nExcerpts:\n{context_text}",
+            "content": (
+                f"{style_instructions.get(style, style_instructions['detailed'])}\n\n"
+                f"Document: {doc.original_filename}\n\nExcerpts:\n{context_text}"
+            ),
         },
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 700})
+    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 800})
     return {
         "document_name": doc.original_filename,
         "scope": scope,
@@ -174,16 +260,19 @@ def generate_quiz(doc_id, owner_id="default", difficulty="medium", num_questions
         scope=scope,
         section_query=topic,
         max_chunks=6,
-        max_chars=450,
+        max_chars=480,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
+    topic_clause = f" focusing on '{topic.strip()}'" if (topic and topic.strip()) else ""
     messages = [
         {
             "role": "system",
             "content": (
-                "You are a strict educational quiz generator. Generate multiple-choice questions "
-                "grounded ONLY in the provided document excerpts. "
+                f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
+                "Generate multiple-choice questions that test the actual academic concepts, definitions, "
+                "methods, and examples taught in the excerpts. Distractors must be plausible subject-matter "
+                "alternatives, and explanations must cite the supporting page.\n"
                 "Return valid JSON ONLY matching this schema:\n"
                 '{"questions": [{"question": "...", "options": ["A", "B", "C", "D"], "correct_index": 0, "explanation": "...", "page_number": 1}]}\n'
                 "Each question must have exactly 4 options and correct_index between 0 and 3."
@@ -192,8 +281,8 @@ def generate_quiz(doc_id, owner_id="default", difficulty="medium", num_questions
         {
             "role": "user",
             "content": (
-                f"Generate {num_questions} {difficulty}-difficulty multiple-choice questions "
-                f"from '{doc.original_filename}'.\n\nExcerpts:\n{context_text}"
+                f"Generate {num_questions} {difficulty}-difficulty academic multiple-choice questions"
+                f"{topic_clause} from '{doc.original_filename}'.\n\nExcerpts:\n{context_text}"
             ),
         },
     ]
@@ -233,7 +322,7 @@ def generate_quiz(doc_id, owner_id="default", difficulty="medium", num_questions
         })
 
     if not questions:
-        raise ValueError("No valid quiz questions could be generated from this document. Please try again.")
+        raise ValueError("No valid academic quiz questions could be generated from this document. Please try again.")
 
     return {
         "document_name": doc.original_filename,
@@ -252,22 +341,28 @@ def generate_flashcards(doc_id, owner_id="default", num_cards=6, topic=None):
         scope=scope,
         section_query=topic,
         max_chunks=6,
-        max_chars=450,
+        max_chars=480,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
+    topic_clause = f" focusing on '{topic.strip()}'" if (topic and topic.strip()) else ""
     messages = [
         {
             "role": "system",
             "content": (
-                "You are a study flashcard generator. Create concise Q&A flashcards grounded ONLY "
-                "in the provided document excerpts. Return valid JSON ONLY matching this schema:\n"
+                f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
+                "Create concise Q&A study flashcards testing actual academic concepts, definitions, and "
+                "principles from the excerpts. Never create cards about college names, addresses, or phone numbers.\n"
+                "Return valid JSON ONLY matching this schema:\n"
                 '{"flashcards": [{"question": "...", "answer": "...", "page_number": 1}]}'
             ),
         },
         {
             "role": "user",
-            "content": f"Generate {num_cards} flashcards from '{doc.original_filename}'.\n\nExcerpts:\n{context_text}",
+            "content": (
+                f"Generate {num_cards} academic flashcards{topic_clause} from '{doc.original_filename}'.\n\n"
+                f"Excerpts:\n{context_text}"
+            ),
         },
     ]
 
@@ -275,13 +370,28 @@ def generate_flashcards(doc_id, owner_id="default", num_cards=6, topic=None):
         messages,
         model=DEFAULT_MODEL,
         stream=False,
-        options={"num_predict": 1024, "temperature": 0.2},
+        options={"num_predict": 1200, "temperature": 0.2},
         response_format="json",
     )
-    parsed = _extract_json(res["message"]["content"])
-    cards = parsed.get("flashcards", [])[:num_cards]
-    for card in cards:
-        card["source_document"] = doc.original_filename
+    parsed = _extract_json(res.get("message", {}).get("content", ""))
+    raw_cards = parsed if isinstance(parsed, list) else (parsed.get("flashcards", []) if isinstance(parsed, dict) else [])
+    cards = []
+    for card in raw_cards[:num_cards]:
+        if not isinstance(card, dict):
+            continue
+        q = str(card.get("question") or "").strip()
+        a = str(card.get("answer") or "").strip()
+        if not q or not a:
+            continue
+        cards.append({
+            "question": q,
+            "answer": a,
+            "page_number": card.get("page_number"),
+            "source_document": doc.original_filename,
+        })
+    if not cards:
+        raise ValueError("No valid flashcards could be generated from this document. Please try again.")
+
     return {
         "document_name": doc.original_filename,
         "flashcards": cards,
@@ -290,14 +400,14 @@ def generate_flashcards(doc_id, owner_id="default", num_cards=6, topic=None):
 
 
 def study_assist(doc_id, owner_id="default", action="explain", topic=None, question=None, user_answer=None):
-    scope = "section" if (topic and topic.strip()) else "complete"
+    scope = "section" if ((topic and topic.strip()) or (question and question.strip())) else "complete"
     doc, chunks = get_scoped_chunks(
         doc_id,
         owner_id=owner_id,
         scope=scope,
         section_query=topic or question,
         max_chunks=6,
-        max_chars=450,
+        max_chars=480,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
@@ -306,38 +416,38 @@ def study_assist(doc_id, owner_id="default", action="explain", topic=None, quest
             prompt = (
                 f"Question asked to student: {question}\n"
                 f"Student's answer: {user_answer}\n\n"
-                "Evaluate the student's answer strictly against the document excerpts. "
+                "Evaluate the student's answer strictly against the academic document excerpts. "
                 "Tell them what is right, what is missing, and provide the ideal answer citing (Page X)."
             )
         else:
             prompt = (
-                "Ask the student ONE thought-provoking study question based on these excerpts "
+                "Ask the student ONE thought-provoking academic study question based on the subject matter in these excerpts "
                 "(do NOT reveal the answer yet). Mention which topic/page it relates to."
             )
     elif action == "revision_notes":
         prompt = (
-            f"Create structured revision notes for '{doc.original_filename}'"
+            f"Create structured academic revision notes for '{doc.original_filename}'"
             + (f" focusing on '{topic}'" if topic else "")
-            + ". Include key concepts, definitions, and bullet takeaways with (Page X) citations."
+            + ". Include key concepts, definitions, examples, and bullet takeaways with (Page X) citations."
         )
     else:  # explain
         prompt = (
-            f"Explain the concept '{topic or 'main topics'}' from '{doc.original_filename}' "
-            "in clear, easy-to-understand terms grounded in the excerpts, citing (Page X)."
+            f"Explain the academic concept '{topic or 'main topics'}' from '{doc.original_filename}' "
+            "in clear, easy-to-understand terms grounded in the excerpts with examples and (Page X) citations."
         )
 
     messages = [
         {
             "role": "system",
             "content": (
-                "You are an interactive study tutor. Ground every explanation, question, and evaluation "
-                "strictly in the provided document excerpts and cite page numbers like (Page X)."
+                f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
+                "Cite supporting page numbers as (Page X)."
             ),
         },
         {"role": "user", "content": f"{prompt}\n\nExcerpts:\n{context_text}"},
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 700})
+    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 750})
     return {
         "document_name": doc.original_filename,
         "action": action,
@@ -350,8 +460,8 @@ def compare_documents(doc_id_1, doc_id_2, owner_id="default"):
     if int(doc_id_1) == int(doc_id_2):
         raise ValueError("Please select two different documents to compare.")
 
-    doc1, chunks1 = get_scoped_chunks(doc_id_1, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=360)
-    doc2, chunks2 = get_scoped_chunks(doc_id_2, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=360)
+    doc1, chunks1 = get_scoped_chunks(doc_id_1, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=380)
+    doc2, chunks2 = get_scoped_chunks(doc_id_2, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=380)
 
     ctx1, cit1 = _format_context(doc1.original_filename, chunks1, label_prefix="Doc A")
     ctx2, cit2 = _format_context(doc2.original_filename, chunks2, label_prefix="Doc B")
@@ -360,8 +470,10 @@ def compare_documents(doc_id_1, doc_id_2, owner_id="default"):
         {
             "role": "system",
             "content": (
-                "You are a precise document comparison analyst. Compare Document A and Document B "
-                "strictly using the provided excerpts. Organize your response with these exact markdown headings:\n"
+                f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
+                "Compare Document A and Document B on their actual academic topics, definitions, methods, "
+                "and coverage—never on institutional names, affiliations, or contact details.\n"
+                "Organize your response with these exact markdown headings:\n"
                 "## Similarities\n## Differences\n## Common Topics\n## Contradictory Information\n## Important Missing Information\n"
                 "If no contradictions exist in the excerpts, state that explicitly. Cite document names and (Page X)."
             ),
