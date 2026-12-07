@@ -301,7 +301,7 @@ def delete_account():
     try:
         docs = Document.query.filter_by(owner_id=owner_id).all()
         for doc in docs:
-            if doc.storage_path and _is_safe_upload_path(doc.storage_path):
+            if doc.storage_path:
                 file_paths.append(doc.storage_path)
 
         for chat in Chat.query.filter_by(owner_id=owner_id).all():
@@ -326,12 +326,9 @@ def delete_account():
         db.session.rollback()
         return jsonify({"error": "Failed to delete account. No data was removed."}), 500
 
+    from ..services.storage_service import delete_stored_file
     for path in file_paths:
-        try:
-            if os.path.exists(path):
-                os.remove(path)
-        except OSError:
-            pass
+        delete_stored_file(path)
 
     return jsonify({"message": "Account and all associated data have been permanently deleted."}), 200
 
@@ -347,7 +344,8 @@ def test_ollama_connection():
         return jsonify({"status": "error", "detail": "Invalid URL format"}), 400
 
     try:
-        res = requests.get(f"{url}/api/tags", timeout=5)
+        from ..services.ollama_service import _get_headers
+        res = requests.get(f"{url}/api/tags", headers=_get_headers(), timeout=5)
         res.raise_for_status()
         models = res.json().get("models", [])
         return jsonify({

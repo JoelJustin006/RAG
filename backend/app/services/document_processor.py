@@ -9,6 +9,7 @@ from ..models.document import Document, DocumentChunk
 from ..models.settings import AppSettings
 from .chunker import chunk_text
 from .embedding_service import generate_and_store_embeddings
+from .storage_service import local_file_for_processing
 
 
 def process_document_async(document_id, app_context):
@@ -27,7 +28,8 @@ def _process_pipeline(document_id, app):
             doc.status = 'Extracting'
             db.session.commit()
 
-            extracted_pages = _extract_text(doc.storage_path, doc.file_type)
+            with local_file_for_processing(doc.storage_path, doc.file_type) as local_path:
+                extracted_pages = _extract_text(local_path, doc.file_type)
             if not extracted_pages:
                 raise ValueError("No text could be extracted from the document.")
 

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { buildApiUrl } from '../config/api'
 
 const TOKEN_KEY = 'rag_access_token'
 
@@ -22,8 +23,8 @@ export function clearAuthToken() {
 }
 
 const api = axios.create({
-    baseURL: '/api',
-    timeout: 300000, // 5 minutes for local LLM
+    baseURL: buildApiUrl('/api'),
+    timeout: 300000, // 5 minutes for LLM requests
 })
 
 api.interceptors.request.use((config) => {
@@ -142,7 +143,7 @@ export async function streamChatMessage(query, chatId, documentId, onMeta, onTok
         if (token) {
             headers.Authorization = `Bearer ${token}`;
         }
-        const response = await fetch('/api/chat', {
+        const response = await fetch(buildApiUrl('/api/chat'), {
             method: 'POST',
             headers,
             body: JSON.stringify({ query, chat_id: chatId, document_id: documentId, collection_id: collectionId }),

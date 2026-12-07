@@ -1,9 +1,10 @@
+import os
 from ..models.document import DocumentChunk
 from . import ollama_service
 from ..extensions import db
 
-DEFAULT_EMBED_MODEL = "nomic-embed-text"
-EXPECTED_DIMENSION = 768
+DEFAULT_EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
+EXPECTED_DIMENSION = int(os.getenv("EMBEDDING_DIM", "768"))
 BATCH_SIZE = 10
 
 def get_embedding_model():

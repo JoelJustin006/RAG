@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown'
 import { ArrowLeft, Send, Bot, Square, BookOpen, Sparkles } from 'lucide-react'
 import PDFViewer from '../components/PDFViewer'
 import api, { streamChatMessage } from '../services/api'
+import { buildApiUrl } from '../config/api'
 import GlassCard from '../components/ui/GlassCard'
 import StatusBadge from '../components/ui/StatusBadge'
 import { Button } from '../components/ui/button'
@@ -155,7 +156,7 @@ export default function DocumentWorkspace() {
                 {/* LEFT: PDF Viewer */}
                 <div className="w-full lg:w-1/2 h-1/2 lg:h-full p-4 bg-[var(--bg-secondary)]/50">
                     <PDFViewer
-                        fileUrl={`/api/documents/${id}/file`}
+                        fileUrl={buildApiUrl(`/api/documents/${id}/file`)}
                         pageNumber={currentPage}
                         onPageChange={setCurrentPage}
                         highlightText={highlightText}

@@ -6,6 +6,7 @@ from sqlalchemy import func
 from ..extensions import db
 from ..models.document import Document, DocumentChunk
 from ..services.document_processor import process_document_async
+from ..services.storage_service import save_uploaded_file, serve_document_file, delete_stored_file
 from .auth import get_authenticated_owner_id
 
 documents_bp = Blueprint('documents', __name__)
@@ -51,24 +52,20 @@ def upload_document():
         original_filename = os.path.basename(file.filename).strip() or "uploaded_file"
         ext = original_filename.rsplit('.', 1)[1].lower()
         unique_filename = f"{uuid.uuid4().hex}.{ext}"
-        
-        upload_folder = current_app.config['UPLOAD_FOLDER']
-        os.makedirs(upload_folder, exist_ok=True)
-        file_path = os.path.join(upload_folder, unique_filename)
-        
-        # Save and validate file signature
-        file.save(file_path)
-        if not _validate_file_signature(file_path, ext):
-            os.remove(file_path)
-            return jsonify({"error": f"File content does not match .{ext} format"}), 400
 
-        file_size = os.path.getsize(file_path)
+        try:
+            storage_path, file_size = save_uploaded_file(file, unique_filename, ext)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        except Exception as e:
+            return jsonify({"error": f"Failed to store file: {str(e)}"}), 500
+
         new_doc = Document(
             filename=unique_filename,
             original_filename=original_filename,
             file_type=ext,
             file_size=file_size,
-            storage_path=file_path,
+            storage_path=storage_path,
             status='Uploaded',
             owner_id=_get_owner_id()
         )
@@ -126,9 +123,7 @@ def get_document(doc_id):
 @jwt_required()
 def get_document_file(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
-    if not _is_safe_upload_path(doc.storage_path) or not os.path.exists(doc.storage_path):
-        return jsonify({"error": "Document file not found"}), 404
-    return send_file(doc.storage_path, as_attachment=False)
+    return serve_document_file(doc)
 
 @documents_bp.get("/api/documents/<int:doc_id>/chunks")
 @jwt_required()
@@ -168,8 +163,7 @@ def get_document_chunks(doc_id):
 @jwt_required()
 def delete_document(doc_id):
     doc = Document.query.filter_by(id=doc_id, owner_id=_get_owner_id()).first_or_404()
-    if _is_safe_upload_path(doc.storage_path) and os.path.exists(doc.storage_path):
-        os.remove(doc.storage_path)
+    delete_stored_file(doc.storage_path)
     db.session.delete(doc)
     db.session.commit()
     return jsonify({"message": "Document deleted"}), 200

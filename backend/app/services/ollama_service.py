@@ -5,7 +5,8 @@ from requests.exceptions import ConnectionError, Timeout, RequestException, HTTP
 
 logger = logging.getLogger(__name__)
 
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "").strip()
 OLLAMA_CONNECT_TIMEOUT = int(os.getenv("OLLAMA_CONNECT_TIMEOUT", "10"))
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "120"))
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
@@ -15,6 +16,12 @@ OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))
 
 _validated_models = set()
 _session = requests.Session()
+
+
+def _get_headers():
+    if OLLAMA_API_KEY:
+        return {"Authorization": f"Bearer {OLLAMA_API_KEY}"}
+    return {}
 
 class OllamaError(Exception):
     pass
@@ -26,6 +33,7 @@ class ModelNotFoundError(OllamaError):
     pass
 
 def _get_base_url():
+    env_url = os.getenv("OLLAMA_BASE_URL", OLLAMA_BASE_URL).rstrip("/")
     try:
         from flask import has_app_context
         if has_app_context():
@@ -35,15 +43,18 @@ def _get_base_url():
             owner_id = f"user_{uid}" if uid else "default"
             row = AppSettings.query.filter_by(owner_id=owner_id).first()
             if row and row.ollama_url:
-                return row.ollama_url.rstrip("/")
+                db_url = row.ollama_url.rstrip("/")
+                # Prefer configured cloud OLLAMA_BASE_URL over stale localhost default
+                if db_url != "http://localhost:11434" or env_url == "http://localhost:11434":
+                    return db_url
     except Exception:
         pass
-    return OLLAMA_BASE_URL.rstrip("/")
+    return env_url
 
 
 def check_status():
     try:
-        res = _session.get(f"{_get_base_url()}/api/tags", timeout=5)
+        res = _session.get(f"{_get_base_url()}/api/tags", headers=_get_headers(), timeout=5)
         res.raise_for_status()
         return True
     except (ConnectionError, Timeout):
@@ -53,7 +64,7 @@ def check_status():
 
 def list_models():
     try:
-        res = _session.get(f"{_get_base_url()}/api/tags", timeout=10)
+        res = _session.get(f"{_get_base_url()}/api/tags", headers=_get_headers(), timeout=10)
         res.raise_for_status()
         return res.json().get("models", [])
     except (ConnectionError, Timeout):
@@ -67,7 +78,7 @@ def validate_model(model_name):
     if cache_key in _validated_models:
         return True
     try:
-        res = _session.post(f"{base_url}/api/show", json={"name": model_name}, timeout=5)
+        res = _session.post(f"{base_url}/api/show", json={"name": model_name}, headers=_get_headers(), timeout=5)
         if res.status_code == 200:
             _validated_models.add(cache_key)
             return True
@@ -83,6 +94,7 @@ def generate_embedding(text, model="nomic-embed-text"):
     try:
         res = _session.post(
             f"{base_url}/api/embed",
+            headers=_get_headers(),
             json={
                 "model": model,
                 "input": text,
@@ -114,6 +126,7 @@ def generate_embeddings_batch(texts, model="nomic-embed-text"):
     try:
         res = _session.post(
             f"{base_url}/api/embed",
+            headers=_get_headers(),
             json={
                 "model": model,
                 "input": texts,
@@ -162,6 +175,7 @@ def generate_chat(messages, model="qwen3:4b", stream=False, options=None, respon
     try:
         res = _session.post(
             f"{base_url}/api/chat",
+            headers=_get_headers(),
             json=payload,
             stream=stream,
             timeout=(OLLAMA_CONNECT_TIMEOUT, OLLAMA_TIMEOUT),

@@ -1,5 +1,6 @@
 from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 from .config import Config
 from .extensions import db, migrate, limiter, jwt
 from .routes.health import health_bp
@@ -20,7 +21,19 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
 
-    CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
+    if app.config.get("IS_PRODUCTION"):
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    CORS(
+        app,
+        resources={
+            r"/api/*": {
+                "origins": app.config["FRONTEND_ORIGINS"],
+                "allow_headers": ["Content-Type", "Authorization"],
+                "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            }
+        },
+    )
 
     db.init_app(app)
     migrate.init_app(app, db)
@@ -65,6 +78,10 @@ def create_app(config_class=Config):
     app.register_blueprint(settings_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(auth_bp)
+
+    @app.errorhandler(413)
+    def payload_too_large(_):
+        return jsonify({"error": "Uploaded file exceeds maximum allowed size."}), 413
 
     @app.errorhandler(404)
     def not_found(_):
