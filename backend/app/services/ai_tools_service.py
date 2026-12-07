@@ -157,9 +157,39 @@ def get_scoped_chunks(
     return doc, sampled
 
 
+def _extract_academic_outline(chunks):
+    """
+    Identify module/chapter/section headings from filtered academic chunks
+    so the LLM sees the subject structure before reading individual excerpts.
+    """
+    headings = []
+    seen = set()
+    for c in chunks:
+        text = c.get("content", "")
+        for line in text.splitlines():
+            s = line.strip()
+            if not s or len(s) > 90 or len(s) < 4:
+                continue
+            if _BOILERPLATE_PHRASES_RE.search(s) or _EMAIL_RE.search(s) or _PHONE_RE.search(s):
+                continue
+            is_mod = bool(re.match(r'^(?:module|chapter|unit|part|section|\d+(?:\.\d+)*)\b', s, re.IGNORECASE))
+            is_title = s.istitle() and len(s.split()) <= 9
+            if (is_mod or is_title) and not s.endswith('.'):
+                key = s.lower()
+                if key not in seen:
+                    seen.add(key)
+                    headings.append(s)
+                    if len(headings) >= 10:
+                        return headings
+    return headings
+
+
 def _format_context(doc_name, chunks, label_prefix="Doc"):
     parts = []
     citations = []
+    outline = _extract_academic_outline(chunks)
+    if outline:
+        parts.append(f"[{label_prefix} Detected Academic Outline: {' | '.join(outline)}]")
     for c in chunks:
         safe = c["content"].replace("<document_data>", "[document_data]").replace("</document_data>", "[/document_data]")
         parts.append(f"[{label_prefix}: {doc_name}, Page {c['page_number'] or 'N/A'}]\n<document_data>\n{safe}\n</document_data>")
@@ -207,19 +237,23 @@ def summarize_document(doc_id, owner_id="default", scope="complete", page_start=
         page_end=page_end,
         section_query=section_query,
         max_chunks=8,
-        max_chars=480,
+        max_chars=650,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
     style_instructions = {
-        "short": "Provide a concise 1-2 paragraph summary of the core academic concepts and definitions.",
+        "short": (
+            "Provide a clear, cohesive 1-2 paragraph summary explaining the core academic concepts, "
+            "definitions, and purpose of the material."
+        ),
         "detailed": (
-            "Provide a comprehensive, well-structured academic summary following the document's topic sequence, "
-            "preserving key definitions, concepts, subtopics, examples, and exam-relevant takeaways."
+            "Provide a comprehensive, well-structured academic summary using Markdown headings and subheadings "
+            "following the document's topic sequence. Explain what each concept means, preserve key definitions "
+            "and terminology, include relevant examples, and explain relationships between concepts."
         ),
         "bullets": (
-            "Provide a clear bullet-point summary organized by academic topic, highlighting key definitions, "
-            "principles, and examples."
+            "Provide a structured bullet-point summary organized by academic heading, explaining key definitions, "
+            "principles, distinctions, and examples."
         ),
     }
 
@@ -228,6 +262,7 @@ def summarize_document(doc_id, owner_id="default", scope="complete", page_start=
             "role": "system",
             "content": (
                 f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
+                "Explain the academic concepts clearly rather than merely copying sentences verbatim. "
                 "Always cite supporting page numbers inline as (Page X). "
                 "Do not summarize institutional cover pages, accreditation, or contact details."
             ),
@@ -241,7 +276,7 @@ def summarize_document(doc_id, owner_id="default", scope="complete", page_start=
         },
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 800})
+    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 1000})
     return {
         "document_name": doc.original_filename,
         "scope": scope,
@@ -259,8 +294,8 @@ def generate_quiz(doc_id, owner_id="default", difficulty="medium", num_questions
         owner_id=owner_id,
         scope=scope,
         section_query=topic,
-        max_chunks=6,
-        max_chars=480,
+        max_chunks=7,
+        max_chars=650,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
@@ -340,8 +375,8 @@ def generate_flashcards(doc_id, owner_id="default", num_cards=6, topic=None):
         owner_id=owner_id,
         scope=scope,
         section_query=topic,
-        max_chunks=6,
-        max_chars=480,
+        max_chunks=7,
+        max_chars=650,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
@@ -406,8 +441,8 @@ def study_assist(doc_id, owner_id="default", action="explain", topic=None, quest
         owner_id=owner_id,
         scope=scope,
         section_query=topic or question,
-        max_chunks=6,
-        max_chars=480,
+        max_chunks=7,
+        max_chars=650,
     )
     context_text, citations = _format_context(doc.original_filename, chunks)
 
@@ -417,23 +452,29 @@ def study_assist(doc_id, owner_id="default", action="explain", topic=None, quest
                 f"Question asked to student: {question}\n"
                 f"Student's answer: {user_answer}\n\n"
                 "Evaluate the student's answer strictly against the academic document excerpts. "
-                "Tell them what is right, what is missing, and provide the ideal answer citing (Page X)."
+                "Explain what is right, what is missing, and teach the complete ideal answer citing (Page X)."
             )
         else:
             prompt = (
                 "Ask the student ONE thought-provoking academic study question based on the subject matter in these excerpts "
-                "(do NOT reveal the answer yet). Mention which topic/page it relates to."
+                "(do NOT reveal the answer yet). Mention which topic and (Page X) it relates to."
             )
     elif action == "revision_notes":
         prompt = (
             f"Create structured academic revision notes for '{doc.original_filename}'"
             + (f" focusing on '{topic}'" if topic else "")
-            + ". Include key concepts, definitions, examples, and bullet takeaways with (Page X) citations."
+            + ". Organize with headings: definitions, clear explanations of each concept, comparisons between related "
+            "ideas, examples from the text, exam-relevant key points, and a short recap, citing (Page X)."
         )
     else:  # explain
         prompt = (
-            f"Explain the academic concept '{topic or 'main topics'}' from '{doc.original_filename}' "
-            "in clear, easy-to-understand terms grounded in the excerpts with examples and (Page X) citations."
+            f"Teach the academic topic '{topic or 'main concepts'}' from '{doc.original_filename}' as an expert tutor:\n"
+            "1. Introduce the topic and give its definition from the PDF.\n"
+            "2. Explain what the concept means in clear, understandable language (do not merely copy lines).\n"
+            "3. Break complex ideas into smaller parts and explain differences between related concepts.\n"
+            "4. Describe terminology, tables, and examples from the PDF.\n"
+            "5. Highlight exam-relevant points and end with a short recap.\n"
+            "Cite supporting pages as (Page X). If part of the question is outside the excerpts, state that clearly."
         )
 
     messages = [
@@ -441,13 +482,14 @@ def study_assist(doc_id, owner_id="default", action="explain", topic=None, quest
             "role": "system",
             "content": (
                 f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
-                "Cite supporting page numbers as (Page X)."
+                "Act as a knowledgeable academic tutor who teaches and explains what the PDF content means, "
+                "rather than only copying raw sentences. Cite supporting page numbers as (Page X)."
             ),
         },
         {"role": "user", "content": f"{prompt}\n\nExcerpts:\n{context_text}"},
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 750})
+    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 950})
     return {
         "document_name": doc.original_filename,
         "action": action,
@@ -460,8 +502,8 @@ def compare_documents(doc_id_1, doc_id_2, owner_id="default"):
     if int(doc_id_1) == int(doc_id_2):
         raise ValueError("Please select two different documents to compare.")
 
-    doc1, chunks1 = get_scoped_chunks(doc_id_1, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=380)
-    doc2, chunks2 = get_scoped_chunks(doc_id_2, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=380)
+    doc1, chunks1 = get_scoped_chunks(doc_id_1, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=520)
+    doc2, chunks2 = get_scoped_chunks(doc_id_2, owner_id=owner_id, scope="complete", max_chunks=5, max_chars=520)
 
     ctx1, cit1 = _format_context(doc1.original_filename, chunks1, label_prefix="Doc A")
     ctx2, cit2 = _format_context(doc2.original_filename, chunks2, label_prefix="Doc B")
@@ -471,8 +513,8 @@ def compare_documents(doc_id_1, doc_id_2, owner_id="default"):
             "role": "system",
             "content": (
                 f"{ACADEMIC_GROUNDING_INSTRUCTION}\n\n"
-                "Compare Document A and Document B on their actual academic topics, definitions, methods, "
-                "and coverage—never on institutional names, affiliations, or contact details.\n"
+                "Compare Document A and Document B on their actual academic topics, definitions, explanations, "
+                "examples, and module coverage—never on institutional names, affiliations, or contact details.\n"
                 "Organize your response with these exact markdown headings:\n"
                 "## Similarities\n## Differences\n## Common Topics\n## Contradictory Information\n## Important Missing Information\n"
                 "If no contradictions exist in the excerpts, state that explicitly. Cite document names and (Page X)."
@@ -487,7 +529,7 @@ def compare_documents(doc_id_1, doc_id_2, owner_id="default"):
         },
     ]
 
-    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 900})
+    res = generate_chat(messages, model=DEFAULT_MODEL, stream=False, options={"num_predict": 1050})
     return {
         "doc_1": {"id": doc1.id, "name": doc1.original_filename},
         "doc_2": {"id": doc2.id, "name": doc2.original_filename},
