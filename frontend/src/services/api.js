@@ -131,6 +131,7 @@ export async function getChatHistory(id) { const { data } = await api.get(`/chat
 export async function renameChat(id, title) { const { data } = await api.patch(`/chats/${id}`, { title }); return data; }
 export async function deleteChat(id) { await api.delete(`/chats/${id}`) }
 export async function deleteAllChats() { await api.delete('/chats') }
+export async function truncateChatMessages(id, fromIndex) { const { data } = await api.post(`/chats/${id}/truncate`, { from_index: fromIndex }); return data; }
 
 // --- SSE Streaming Chat ---
 // We use fetch() instead of axios here because axios doesn't natively support Server-Sent Events properly.

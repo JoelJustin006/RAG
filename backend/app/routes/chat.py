@@ -364,3 +364,27 @@ def delete_all_chats():
     Chat.query.filter_by(owner_id=owner_id).delete()
     db.session.commit()
     return jsonify({"message": "All chats deleted"}), 200
+
+
+@chat_bp.post("/api/chats/<int:chat_id>/truncate")
+@jwt_required()
+def truncate_chat_messages(chat_id):
+    owner_id = get_authenticated_owner_id()
+    chat = Chat.query.filter_by(id=chat_id, owner_id=owner_id).first()
+    if not chat:
+        return jsonify({"error": "Chat not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    from_index = data.get("from_index")
+    if not isinstance(from_index, int) or isinstance(from_index, bool) or from_index < 0:
+        return jsonify({"error": "Valid non-negative integer 'from_index' is required"}), 400
+
+    ordered_messages = Message.query.filter_by(chat_id=chat.id).order_by(Message.id.asc()).all()
+    to_delete = ordered_messages[from_index:]
+    for msg in to_delete:
+        db.session.delete(msg)
+    db.session.commit()
+    return jsonify({
+        "deleted": len(to_delete),
+        "remaining": len(ordered_messages) - len(to_delete),
+    }), 200

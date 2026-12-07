@@ -17,7 +17,7 @@ export default function Chat() {
 
     const {
         messages, chatId, isLoading, chats,
-        sendMessage, stopGeneration, newChat, loadChat, refreshChats
+        sendMessage, editMessage, stopGeneration, newChat, loadChat, refreshChats
     } = useChat()
 
     const [documents, setDocuments] = useState([])
@@ -27,10 +27,15 @@ export default function Chat() {
     const [activeModel, setActiveModel] = useState('llama3.2:3b')
     const [input, setInput] = useState('')
     const [copiedId, setCopiedId] = useState(null)
+    const [copyErrorId, setCopyErrorId] = useState(null)
     const [feedback, setFeedback] = useState({})
+    const [editingIdx, setEditingIdx] = useState(null)
+    const [editingText, setEditingText] = useState('')
+    const [editError, setEditError] = useState('')
 
     const messagesEndRef = useRef(null)
     const textareaRef = useRef(null)
+    const editTextareaRef = useRef(null)
 
     useEffect(() => {
         if (initialChatId) {
@@ -75,6 +80,20 @@ export default function Chat() {
             textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`
         }
     }, [input])
+
+    useEffect(() => {
+        setEditingIdx(null)
+        setEditingText('')
+        setEditError('')
+    }, [chatId])
+
+    useEffect(() => {
+        if (editingIdx !== null && editTextareaRef.current) {
+            editTextareaRef.current.focus()
+            editTextareaRef.current.style.height = 'auto'
+            editTextareaRef.current.style.height = `${Math.min(editTextareaRef.current.scrollHeight, 260)}px`
+        }
+    }, [editingIdx, editingText])
 
     const handleNewChatClick = () => {
         navigate('/chat')
@@ -122,10 +141,80 @@ export default function Chat() {
         }
     }
 
-    const copyToClipboard = (text, id) => {
-        navigator.clipboard.writeText(text)
-        setCopiedId(id)
-        setTimeout(() => setCopiedId(null), 2000)
+    const copyToClipboard = async (text, id) => {
+        const plainText = typeof text === 'string' ? text : String(text ?? '')
+        let copied = false
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(plainText)
+                copied = true
+            } catch {
+                copied = false
+            }
+        }
+
+        if (!copied) {
+            try {
+                const helper = document.createElement('textarea')
+                helper.value = plainText
+                helper.setAttribute('readonly', '')
+                helper.style.position = 'fixed'
+                helper.style.opacity = '0'
+                helper.style.pointerEvents = 'none'
+                document.body.appendChild(helper)
+                helper.select()
+                copied = document.execCommand('copy')
+                document.body.removeChild(helper)
+            } catch {
+                copied = false
+            }
+        }
+
+        if (copied) {
+            setCopyErrorId(null)
+            setCopiedId(id)
+            setTimeout(() => setCopiedId(prev => (prev === id ? null : prev)), 2000)
+        } else {
+            setCopyErrorId(id)
+            setTimeout(() => setCopyErrorId(prev => (prev === id ? null : prev)), 2500)
+        }
+    }
+
+    const startEditing = (idx, content) => {
+        if (isLoading) return
+        setEditingIdx(idx)
+        setEditingText(content)
+        setEditError('')
+    }
+
+    const cancelEditing = () => {
+        setEditingIdx(null)
+        setEditingText('')
+        setEditError('')
+    }
+
+    const saveEditing = async (idx) => {
+        const trimmed = editingText.trim()
+        if (!trimmed || isLoading) return
+        setEditingIdx(null)
+        setEditingText('')
+        setEditError('')
+        try {
+            await editMessage(
+                idx,
+                trimmed,
+                selectedDocId ? parseInt(selectedDocId) : null,
+                selectedCollectionId ? parseInt(selectedCollectionId) : null
+            )
+            if (!initialChatId && chatId) {
+                navigate(`/chat?id=${chatId}`, { replace: true })
+            }
+        } catch (err) {
+            setEditingIdx(idx)
+            setEditingText(trimmed)
+            setEditError(err?.response?.data?.error || err?.message || 'Failed to update message.')
+        }
     }
 
     return (
@@ -240,25 +329,100 @@ export default function Chat() {
                                                     : 'aurora-glass rounded-bl-sm'
                                         }`}
                                     >
-                                        <div className={`prose prose-sm dark:prose-invert max-w-none ${msg.role === 'user' ? 'text-white prose-p:text-white' : ''} prose-pre:bg-[#09090B] prose-pre:text-zinc-100 prose-pre:border prose-pre:border-white/10 prose-pre:p-4 prose-pre:rounded-2xl`}>
-                                            <ReactMarkdown>{msg.content}</ReactMarkdown>
-                                            {msg.isStreaming && (
-                                                <span className="inline-block w-1.5 h-4 ml-1 bg-[var(--accent-cyan)] animate-pulse align-middle rounded-sm" />
-                                            )}
-                                        </div>
+                                        {msg.role === 'user' && editingIdx === idx ? (
+                                            <div className="flex flex-col gap-2.5 min-w-[260px] sm:min-w-[380px]">
+                                                <textarea
+                                                    ref={editTextareaRef}
+                                                    value={editingText}
+                                                    onChange={(e) => setEditingText(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Escape') {
+                                                            e.preventDefault()
+                                                            cancelEditing()
+                                                        } else if (e.key === 'Enter' && !e.shiftKey) {
+                                                            e.preventDefault()
+                                                            saveEditing(idx)
+                                                        }
+                                                    }}
+                                                    rows={2}
+                                                    aria-label="Edit message"
+                                                    className="w-full bg-black/25 text-white placeholder:text-white/60 border border-white/25 rounded-xl px-3 py-2 text-sm leading-relaxed focus:outline-none focus:border-white/60 resize-none"
+                                                />
+                                                {editError && (
+                                                    <p className="text-xs text-rose-200 bg-rose-950/50 border border-rose-300/30 rounded-lg px-2.5 py-1">
+                                                        {editError}
+                                                    </p>
+                                                )}
+                                                <div className="flex items-center justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={cancelEditing}
+                                                        className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => saveEditing(idx)}
+                                                        disabled={!editingText.trim() || isLoading}
+                                                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#121024] hover:bg-white/90 disabled:opacity-50 transition-colors cursor-pointer"
+                                                    >
+                                                        Save
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className={`prose prose-sm dark:prose-invert max-w-none ${msg.role === 'user' ? 'text-white prose-p:text-white' : ''} prose-pre:bg-[#09090B] prose-pre:text-zinc-100 prose-pre:border prose-pre:border-white/10 prose-pre:p-4 prose-pre:rounded-2xl`}>
+                                                <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                                {msg.isStreaming && (
+                                                    <span className="inline-block w-1.5 h-4 ml-1 bg-[var(--accent-cyan)] animate-pulse align-middle rounded-sm" />
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
+
+                                    {msg.role === 'user' && editingIdx !== idx && (
+                                        <div className="flex items-center gap-1 mt-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => startEditing(idx, msg.content)}
+                                                disabled={isLoading}
+                                                className="inline-flex items-center gap-1 px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] disabled:opacity-40 cursor-pointer transition-colors"
+                                                title="Edit message"
+                                                aria-label="Edit message"
+                                            >
+                                                <Edit2 size={13} />
+                                                <span>Edit</span>
+                                            </button>
+                                        </div>
+                                    )}
 
                                     {msg.role === 'assistant' && !msg.isStreaming && !msg.isError && (
                                         <div className="flex items-center gap-1 mt-2">
-                                            <button onClick={() => copyToClipboard(msg.content, idx)} className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] cursor-pointer" title="Copy">
-                                                {copiedId === idx ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                                            <button
+                                                type="button"
+                                                onClick={() => copyToClipboard(msg.content, idx)}
+                                                className="inline-flex items-center gap-1.5 px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] cursor-pointer transition-colors"
+                                                title="Copy"
+                                                aria-label={copiedId === idx ? 'Copied!' : 'Copy response'}
+                                            >
+                                                {copiedId === idx ? (
+                                                    <>
+                                                        <Check size={14} className="text-emerald-500" />
+                                                        <span className="text-emerald-500 font-medium">Copied!</span>
+                                                    </>
+                                                ) : copyErrorId === idx ? (
+                                                    <span className="text-rose-400 font-medium">Copy failed</span>
+                                                ) : (
+                                                    <Copy size={14} />
+                                                )}
                                             </button>
-                                            <button onClick={(e) => handleSubmit(e, true)} className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] cursor-pointer" title="Regenerate">
+                                            <button type="button" onClick={(e) => handleSubmit(e, true)} className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded-lg hover:bg-[var(--surface-secondary)] cursor-pointer" title="Regenerate">
                                                 <RotateCw size={14} />
                                             </button>
                                             <div className="w-px h-3 bg-[var(--border-subtle)] mx-1" />
-                                            <button onClick={() => setFeedback({ ...feedback, [idx]: 'up' })} className={`p-1.5 rounded-lg cursor-pointer ${feedback[idx] === 'up' ? 'text-emerald-500' : 'text-[var(--text-muted)] hover:text-emerald-500'}`}>👍</button>
-                                            <button onClick={() => setFeedback({ ...feedback, [idx]: 'down' })} className={`p-1.5 rounded-lg cursor-pointer ${feedback[idx] === 'down' ? 'text-rose-500' : 'text-[var(--text-muted)] hover:text-rose-500'}`}>👎</button>
+                                            <button type="button" onClick={() => setFeedback({ ...feedback, [idx]: 'up' })} className={`p-1.5 rounded-lg cursor-pointer ${feedback[idx] === 'up' ? 'text-emerald-500' : 'text-[var(--text-muted)] hover:text-emerald-500'}`}>👍</button>
+                                            <button type="button" onClick={() => setFeedback({ ...feedback, [idx]: 'down' })} className={`p-1.5 rounded-lg cursor-pointer ${feedback[idx] === 'down' ? 'text-rose-500' : 'text-[var(--text-muted)] hover:text-rose-500'}`}>👎</button>
                                         </div>
                                     )}
                                 </div>

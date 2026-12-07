@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useRef, useEffect } from 'react'
-import { streamChatMessage, getChats, getChatHistory } from '../services/api'
+import { streamChatMessage, getChats, getChatHistory, truncateChatMessages } from '../services/api'
 import { useAuth } from './AuthContext'
 
 const ChatContext = createContext()
@@ -72,17 +72,34 @@ export function ChatProvider({ children }) {
         })
     }
 
-    const sendMessage = async (query, documentId = null, collectionId = null) => {
-        if (isLoading || isSubmittingRef.current) return
+    const executeStreamedTurn = async (query, documentId = null, collectionId = null, replaceFromIndex = null) => {
+        if (isLoading || isSubmittingRef.current) return false
         isSubmittingRef.current = true
-
-        // 1. Add user message and placeholder AI message
-        setMessages(prev => [
-            ...prev,
-            { role: 'user', content: query },
-            { role: 'assistant', content: '', isStreaming: true },
-        ])
         setIsLoading(true)
+
+        if (replaceFromIndex !== null) {
+            if (chatId) {
+                try {
+                    await truncateChatMessages(chatId, replaceFromIndex)
+                } catch (err) {
+                    isSubmittingRef.current = false
+                    setIsLoading(false)
+                    throw err
+                }
+            }
+            setMessages(prev => [
+                ...prev.slice(0, replaceFromIndex),
+                { role: 'user', content: query },
+                { role: 'assistant', content: '', isStreaming: true },
+            ])
+        } else {
+            // 1. Add user message and placeholder AI message
+            setMessages(prev => [
+                ...prev,
+                { role: 'user', content: query },
+                { role: 'assistant', content: '', isStreaming: true },
+            ])
+        }
 
         const controller = new AbortController()
         abortControllerRef.current = controller
@@ -143,6 +160,7 @@ export function ChatProvider({ children }) {
                 },
                 collectionId
             )
+            return true
         } finally {
             // 3. Finish — never leave loading/streaming stuck
             setMessages(prev => {
@@ -158,10 +176,16 @@ export function ChatProvider({ children }) {
         }
     }
 
+    const sendMessage = (query, documentId = null, collectionId = null) =>
+        executeStreamedTurn(query, documentId, collectionId, null)
+
+    const editMessage = (messageIndex, newQuery, documentId = null, collectionId = null) =>
+        executeStreamedTurn(newQuery, documentId, collectionId, messageIndex)
+
     return (
         <ChatContext.Provider value={{
             messages, chatId, isLoading, chats,
-            sendMessage, stopGeneration, newChat, loadChat, refreshChats
+            sendMessage, editMessage, stopGeneration, newChat, loadChat, refreshChats
         }}>
             {children}
         </ChatContext.Provider>
