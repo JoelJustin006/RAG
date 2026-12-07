@@ -271,7 +271,9 @@ export default function Landing() {
                             {isAuthenticated ? (
                                 <>
                                     <span className="hidden xl:inline text-xs text-[var(--text-secondary)] px-1">{user?.full_name}</span>
-                                    <Button variant="aurora" size="sm" onClick={() => diveTo('/dashboard')}>Dashboard</Button>
+                                    <Link to="/dashboard">
+                                        <Button variant="aurora" size="sm">Dashboard</Button>
+                                    </Link>
                                     <Button variant="ghost" size="sm" onClick={logout}>
                                         <LogOut size={14} /> Log out
                                     </Button>
@@ -374,21 +376,11 @@ export default function Landing() {
                                 className="flex flex-wrap items-center gap-3 pt-1 motion-blur-reveal"
                                 style={{ animationDelay: '370ms' }}
                             >
-                                {isAuthenticated ? (
-                                    <Button
-                                        variant="aurora"
-                                        size="lg"
-                                        onClick={() => diveTo('/dashboard')}
-                                    >
+                                <Link to={isAuthenticated ? '/dashboard' : '/register'}>
+                                    <Button variant="aurora" size="lg">
                                         Start Exploring <ArrowRight size={17} />
                                     </Button>
-                                ) : (
-                                    <Link to="/register">
-                                        <Button variant="aurora" size="lg">
-                                            Start Exploring <ArrowRight size={17} />
-                                        </Button>
-                                    </Link>
-                                )}
+                                </Link>
                                 <Button variant="glass" size="lg" onClick={() => scrollToSection('product-preview')}>
                                     Explore the Workspace
                                 </Button>
@@ -447,11 +439,7 @@ export default function Landing() {
                         <div className="lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '600ms' }}>
                             <DocumentIntelligenceCard />
                         </div>
-                        <div
-                            ref={(el) => registerFocalTarget('hero', el)}
-                            className="md:col-span-2 lg:col-span-4 motion-cinematic-enter"
-                            style={{ animationDelay: '680ms' }}
-                        >
+                        <div className="md:col-span-2 lg:col-span-4 motion-cinematic-enter" style={{ animationDelay: '680ms' }}>
                             <AIChatPreviewCard />
                         </div>
                     </motion.div>
@@ -608,21 +596,11 @@ export default function Landing() {
                                     Bring your information together and discover what your documents can answer.
                                 </p>
                                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                                    {isAuthenticated ? (
-                                        <Button
-                                            variant="aurora"
-                                            size="lg"
-                                            onClick={() => diveTo('/dashboard')}
-                                        >
-                                            Go to Workspace <ArrowRight size={17} />
+                                    <Link to={isAuthenticated ? '/dashboard' : '/register'}>
+                                        <Button variant="aurora" size="lg">
+                                            {isAuthenticated ? 'Go to Workspace' : 'Create Your Workspace'} <ArrowRight size={17} />
                                         </Button>
-                                    ) : (
-                                        <Link to="/register">
-                                            <Button variant="aurora" size="lg">
-                                                Create Your Workspace <ArrowRight size={17} />
-                                            </Button>
-                                        </Link>
-                                    )}
+                                    </Link>
                                     {!isAuthenticated && (
                                         <Link to="/login">
                                             <Button variant="glass" size="lg">
