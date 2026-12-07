@@ -1,19 +1,17 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
     Sparkles, Loader2, CheckCircle2, XCircle, ChevronLeft, ChevronRight,
     Eye, Award, AlertCircle, BookOpen, RefreshCw, FileText, HelpCircle,
     Layers, GraduationCap, GitCompare, ChevronDown
 } from 'lucide-react'
-import {
-    getDocuments, getSourcePreview, summarizeDocument,
-    generateFlashcards, studyAssist, compareDocuments
-} from '../services/api'
-import { useQuizJob, QUIZ_JOB_STATES } from '../context/QuizJobContext'
+import { getDocuments, getSourcePreview } from '../services/api'
+import { useAIToolsJobs, JOB_STATUS } from '../context/AIToolsJobContext'
 import GlassCard from '../components/ui/GlassCard'
 import StatusBadge from '../components/ui/StatusBadge'
 import { Button } from '../components/ui/button'
 import EmptyState from '../components/ui/EmptyState'
+import { CardSkeleton } from '../components/ui/Skeleton'
 
 const TABS = [
     { id: 'summarizer', label: 'Summarizer', icon: FileText },
@@ -24,12 +22,11 @@ const TABS = [
 ]
 
 export default function AITools() {
-    const { job } = useQuizJob()
-    const [activeTab, setActiveTab] = useState(() =>
-        job.status !== QUIZ_JOB_STATES.IDLE ? 'quiz' : 'summarizer'
-    )
+    const { activeToolTab, setActiveToolTab, jobs } = useAIToolsJobs()
     const [documents, setDocuments] = useState([])
     const [selectedDocId, setSelectedDocId] = useState('')
+    const [loadingDocs, setLoadingDocs] = useState(true)
+    const [docsError, setDocsError] = useState('')
 
     const [quizHistory, setQuizHistory] = useState(() => {
         try {
@@ -39,15 +36,30 @@ export default function AITools() {
         }
     })
 
-    useEffect(() => {
-        getDocuments()
-            .then(docs => {
-                const indexed = docs.filter(d => d.status === 'Indexed')
-                setDocuments(indexed)
-                if (indexed.length > 0) setSelectedDocId(String(indexed[0].id))
-            })
-            .catch(() => {})
+    const loadDocuments = useCallback(async () => {
+        setLoadingDocs(true)
+        setDocsError('')
+        try {
+            const docs = await getDocuments()
+            const list = Array.isArray(docs) ? docs : []
+            const indexed = list.filter((d) => d.status === 'Indexed')
+            setDocuments(indexed)
+            if (indexed.length > 0) {
+                setSelectedDocId((prev) => {
+                    if (prev && indexed.some((d) => String(d.id) === String(prev))) return prev
+                    return String(indexed[0].id)
+                })
+            }
+        } catch (err) {
+            setDocsError(err.response?.data?.error || 'Failed to load your indexed documents.')
+        } finally {
+            setLoadingDocs(false)
+        }
     }, [])
+
+    useEffect(() => {
+        loadDocuments()
+    }, [loadDocuments])
 
     const recordQuizScore = (docName, score, total, difficulty) => {
         const next = [
@@ -68,23 +80,41 @@ export default function AITools() {
             </div>
 
             <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
-                {TABS.map(tab => {
+                {TABS.map((tab) => {
                     const Icon = tab.icon
-                    const active = activeTab === tab.id
+                    const active = activeToolTab === tab.id
+                    const tabJob = jobs[tab.id]
+                    const isTabBusy = tabJob?.status === JOB_STATUS.GENERATING
                     return (
                         <Button
                             key={tab.id}
                             variant={active ? 'aurora' : 'glass'}
                             size="sm"
-                            onClick={() => setActiveTab(tab.id)}
+                            onClick={() => setActiveToolTab(tab.id)}
                         >
-                            <Icon size={15} /> {tab.label}
+                            {isTabBusy ? <Loader2 size={14} className="animate-spin" /> : <Icon size={15} />}
+                            {tab.label}
                         </Button>
                     )
                 })}
             </div>
 
-            {documents.length === 0 ? (
+            {loadingDocs ? (
+                <div className="space-y-4">
+                    <CardSkeleton lines={2} />
+                    <CardSkeleton lines={4} />
+                </div>
+            ) : docsError ? (
+                <GlassCard className="p-6 border-rose-500/30 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm text-rose-500">
+                        <AlertCircle size={16} />
+                        <span>{docsError}</span>
+                    </div>
+                    <Button variant="glass" size="sm" onClick={loadDocuments}>
+                        <RefreshCw size={14} /> Retry
+                    </Button>
+                </GlassCard>
+            ) : documents.length === 0 ? (
                 <EmptyState
                     icon={Sparkles}
                     title="No indexed documents available"
@@ -92,35 +122,86 @@ export default function AITools() {
                 />
             ) : (
                 <>
-                    {activeTab !== 'compare' && selectedDocId && (
+                    {activeToolTab !== 'compare' && selectedDocId && (
                         <SourcePreviewCard documentId={selectedDocId} />
                     )}
-                    {activeTab === 'summarizer' && (
+                    {activeToolTab === 'summarizer' && (
                         <SummarizerTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} />
                     )}
-                    {activeTab === 'quiz' && (
+                    {activeToolTab === 'quiz' && (
                         <QuizTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} onQuizComplete={recordQuizScore} />
                     )}
-                    {activeTab === 'flashcards' && (
+                    {activeToolTab === 'flashcards' && (
                         <FlashcardTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} />
                     )}
-                    {activeTab === 'study' && (
+                    {activeToolTab === 'study' && (
                         <StudyModeTool
                             documents={documents}
                             selectedDocId={selectedDocId}
                             setSelectedDocId={setSelectedDocId}
                             quizHistory={quizHistory}
-                            onOpenQuiz={() => setActiveTab('quiz')}
-                            onOpenFlashcards={() => setActiveTab('flashcards')}
+                            onOpenQuiz={() => setActiveToolTab('quiz')}
+                            onOpenFlashcards={() => setActiveToolTab('flashcards')}
                         />
                     )}
-                    {activeTab === 'compare' && (
+                    {activeToolTab === 'compare' && (
                         <CompareTool documents={documents} />
                     )}
                 </>
             )}
         </div>
     )
+}
+
+function JobStatusBanner({ job, label, onRetry }) {
+    if (!job || job.status === JOB_STATUS.IDLE) return null
+
+    if (job.status === JOB_STATUS.GENERATING) {
+        return (
+            <GlassCard className="p-4 flex flex-wrap items-center justify-between gap-3 border-[var(--accent-cyan)]/35">
+                <div className="flex items-center gap-3 text-sm text-[var(--text-primary)]">
+                    <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)] shrink-0" />
+                    <div>
+                        <p className="font-medium">Generating {label}...</p>
+                        <p className="text-xs text-[var(--text-muted)]">
+                            You can switch to Documents, Chat, or Collections — generation will continue in the background.
+                        </p>
+                    </div>
+                </div>
+                <StatusBadge tone="ai" pulse>Generating</StatusBadge>
+            </GlassCard>
+        )
+    }
+
+    if (job.status === JOB_STATUS.FAILED && job.error) {
+        return (
+            <GlassCard className="p-4 border-rose-500/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm text-rose-500 flex items-center gap-2">
+                    <AlertCircle size={16} className="shrink-0" />
+                    <span>{job.error}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    <StatusBadge tone="error">Failed</StatusBadge>
+                    <Button type="button" variant="glass" size="sm" onClick={onRetry}>
+                        <RefreshCw size={14} /> Retry
+                    </Button>
+                </div>
+            </GlassCard>
+        )
+    }
+
+    if (job.status === JOB_STATUS.COMPLETED) {
+        return (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <StatusBadge tone="ok">Completed</StatusBadge>
+                    <span>{job.result?.document_name || 'Ready'}</span>
+                </div>
+            </div>
+        )
+    }
+
+    return null
 }
 
 function SourcePreviewCard({ documentId }) {
@@ -170,6 +251,9 @@ function SourcePreviewCard({ documentId }) {
 
     if (!preview) return null
 
+    const topics = Array.isArray(preview.detected_topics) ? preview.detected_topics : []
+    const chunks = Array.isArray(preview.chunks) ? preview.chunks : []
+
     return (
         <GlassCard className="p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -191,10 +275,10 @@ function SourcePreviewCard({ documentId }) {
                 </button>
             </div>
 
-            {preview.detected_topics && preview.detected_topics.length > 0 && (
+            {topics.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-[var(--text-muted)] mr-1">Detected topics:</span>
-                    {preview.detected_topics.slice(0, 6).map((t) => (
+                    {topics.slice(0, 6).map((t) => (
                         <StatusBadge key={t} tone="neutral" dot={false} className="text-[10px]">
                             {t}
                         </StatusBadge>
@@ -204,7 +288,7 @@ function SourcePreviewCard({ documentId }) {
 
             {expanded && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-subtle)] max-h-60 overflow-y-auto">
-                    {preview.chunks.map((c) => (
+                    {chunks.map((c) => (
                         <div key={c.chunk_id} className="p-3 rounded-xl bg-[var(--surface-secondary)]/70 border border-[var(--border-subtle)] text-xs space-y-1">
                             <span className="text-[10px] font-semibold text-[var(--accent-cyan)]">
                                 Page {c.page_number || 'N/A'} • Chunk #{c.chunk_id}
@@ -217,7 +301,6 @@ function SourcePreviewCard({ documentId }) {
         </GlassCard>
     )
 }
-
 
 function CitationBadges({ citations }) {
     if (!citations || citations.length === 0) return null
@@ -247,35 +330,36 @@ function CitationBadges({ citations }) {
 }
 
 function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
-    const [scope, setScope] = useState('complete')
-    const [style, setStyle] = useState('detailed')
-    const [pageStart, setPageStart] = useState('1')
-    const [pageEnd, setPageEnd] = useState('5')
-    const [sectionQuery, setSectionQuery] = useState('')
-    const [loading, setLoading] = useState(false)
-    const [result, setResult] = useState(null)
-    const [error, setError] = useState('')
+    const { jobs, startSummarizer, retryJob } = useAIToolsJobs()
+    const job = jobs.summarizer
+    const loading = job.status === JOB_STATUS.GENERATING
+
+    const [scope, setScope] = useState(() => job.params?.scope || 'complete')
+    const [style, setStyle] = useState(() => job.params?.style || 'detailed')
+    const [pageStart, setPageStart] = useState(() => String(job.params?.page_start || '1'))
+    const [pageEnd, setPageEnd] = useState(() => String(job.params?.page_end || '5'))
+    const [sectionQuery, setSectionQuery] = useState(() => job.params?.section_query || '')
+
+    useEffect(() => {
+        if (job.status !== JOB_STATUS.IDLE && job.documentIds?.[0]) {
+            setSelectedDocId(job.documentIds[0])
+        }
+    }, [job.id])
 
     const handleRun = async (e) => {
         e.preventDefault()
-        setLoading(true)
-        setError('')
-        try {
-            const data = await summarizeDocument({
-                document_id: parseInt(selectedDocId, 10),
-                scope,
-                style,
-                page_start: scope === 'pages' ? parseInt(pageStart, 10) : null,
-                page_end: scope === 'pages' ? parseInt(pageEnd, 10) : null,
-                section_query: scope === 'section' ? sectionQuery : null,
-            })
-            setResult(data)
-        } catch (err) {
-            setError(err.response?.data?.error || err.message)
-        } finally {
-            setLoading(false)
-        }
+        if (loading) return
+        await startSummarizer({
+            document_id: parseInt(selectedDocId, 10),
+            scope,
+            style,
+            page_start: scope === 'pages' ? parseInt(pageStart, 10) : null,
+            page_end: scope === 'pages' ? parseInt(pageEnd, 10) : null,
+            section_query: scope === 'section' ? sectionQuery : null,
+        })
     }
+
+    const result = job.result
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -284,13 +368,13 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
                     <h2 className="font-semibold text-base">Document Summarizer</h2>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
-                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map((d) => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Scope</label>
-                        <select value={scope} onChange={(e) => setScope(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                        <select value={scope} onChange={(e) => setScope(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
                             <option value="complete">Complete Document</option>
                             <option value="pages">Selected Pages</option>
                             <option value="section">Individual Section / Topic</option>
@@ -300,23 +384,23 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
                         <div className="grid grid-cols-2 gap-2">
                             <div>
                                 <label className="block text-xs text-[var(--text-muted)] mb-1">From Page</label>
-                                <input type="number" min="1" value={pageStart} onChange={(e) => setPageStart(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                                <input type="number" min="1" value={pageStart} onChange={(e) => setPageStart(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                             </div>
                             <div>
                                 <label className="block text-xs text-[var(--text-muted)] mb-1">To Page</label>
-                                <input type="number" min="1" value={pageEnd} onChange={(e) => setPageEnd(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                                <input type="number" min="1" value={pageEnd} onChange={(e) => setPageEnd(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                             </div>
                         </div>
                     )}
                     {scope === 'section' && (
                         <div>
                             <label className="block text-xs text-[var(--text-muted)] mb-1">Section / Topic</label>
-                            <input type="text" value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} placeholder="e.g., Computer Networks Module 1" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" required />
+                            <input type="text" value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} disabled={loading} placeholder="e.g., Intelligent Agents" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" required />
                         </div>
                     )}
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Summary Format</label>
-                        <select value={style} onChange={(e) => setStyle(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                        <select value={style} onChange={(e) => setStyle(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
                             <option value="short">Short Summary</option>
                             <option value="detailed">Detailed Summary</option>
                             <option value="bullets">Bullet-Point Summary</option>
@@ -329,74 +413,65 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
                 </form>
             </GlassCard>
 
-            <GlassCard className="lg:col-span-8 p-6">
-                {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
-                {!result && !loading && !error && (
-                    <p className="text-sm text-[var(--text-muted)] text-center py-16">Choose your summary options and click Generate Summary.</p>
-                )}
-                {loading && (
-                    <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
-                        <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Generating grounded summary with Ollama...
-                    </div>
-                )}
-                {result && !loading && (
-                    <div>
-                        <div className="prose prose-sm dark:prose-invert max-w-none">
-                            <ReactMarkdown>{result.summary}</ReactMarkdown>
+            <div className="lg:col-span-8 space-y-4">
+                <JobStatusBanner job={job} label="summary" onRetry={() => retryJob('summarizer')} />
+                <GlassCard className="p-6">
+                    {!result && !loading && job.status !== JOB_STATUS.FAILED && (
+                        <p className="text-sm text-[var(--text-muted)] text-center py-16">Choose your summary options and click Generate Summary.</p>
+                    )}
+                    {loading && (
+                        <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
+                            <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Generating grounded summary with Ollama...
                         </div>
-                        <CitationBadges citations={result.citations} />
-                    </div>
-                )}
-            </GlassCard>
+                    )}
+                    {result && !loading && (
+                        <div>
+                            <div className="prose prose-sm dark:prose-invert max-w-none">
+                                <ReactMarkdown>{result.summary}</ReactMarkdown>
+                            </div>
+                            <CitationBadges citations={result.citations} />
+                        </div>
+                    )}
+                </GlassCard>
+            </div>
         </div>
     )
 }
 
 function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }) {
-    const {
-        job,
-        isGenerating,
-        answers,
-        setAnswers,
-        submitted,
-        setSubmitted,
-        startQuizGeneration,
-        retryQuizGeneration,
-    } = useQuizJob()
+    const { jobs, quizUi, setQuizUi, startQuiz, retryJob } = useAIToolsJobs()
+    const job = jobs.quiz
+    const isGenerating = job.status === JOB_STATUS.GENERATING
 
-    const [difficulty, setDifficulty] = useState(() => job.difficulty || 'medium')
-    const [numQuestions, setNumQuestions] = useState(() => String(job.numQuestions || 5))
-    const [topic, setTopic] = useState(() => job.topic || '')
+    const [difficulty, setDifficulty] = useState(() => job.params?.difficulty || 'medium')
+    const [numQuestions, setNumQuestions] = useState(() => String(job.params?.num_questions || 5))
+    const [topic, setTopic] = useState(() => job.params?.topic || '')
 
     useEffect(() => {
-        if (job.status !== QUIZ_JOB_STATES.IDLE && job.documentId) {
-            setSelectedDocId(job.documentId)
-            setDifficulty(job.difficulty || 'medium')
-            setNumQuestions(String(job.numQuestions || 5))
-            setTopic(job.topic || '')
+        if (job.status !== JOB_STATUS.IDLE && job.documentIds?.[0]) {
+            setSelectedDocId(job.documentIds[0])
         }
     }, [job.id])
 
     const handleGenerate = async (e) => {
         e.preventDefault()
         if (isGenerating) return
-        const doc = documents.find((d) => String(d.id) === String(selectedDocId))
-        await startQuizGeneration({
-            documentId: selectedDocId,
-            documentName: doc?.original_filename || '',
+        await startQuiz({
+            document_id: parseInt(selectedDocId, 10),
             difficulty,
-            numQuestions,
-            topic,
+            num_questions: Math.max(1, Math.min(10, parseInt(numQuestions, 10) || 5)),
+            topic: topic.trim() || null,
         })
     }
 
     const quiz = job.result
+    const { answers, submitted } = quizUi
     const score = quiz ? quiz.questions.reduce((acc, q, idx) => acc + (answers[idx] === q.correct_index ? 1 : 0), 0) : 0
 
     const handleSubmitQuiz = () => {
-        setSubmitted(true)
+        setQuizUi((prev) => ({ ...prev, submitted: true }))
         if (quiz?.questions?.length) {
-            onQuizComplete(quiz.document_name, score, quiz.questions.length, job.difficulty || difficulty)
+            onQuizComplete(quiz.document_name, score, quiz.questions.length, job.params?.difficulty || difficulty)
         }
     }
 
@@ -407,7 +482,7 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
                         <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} disabled={isGenerating} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                            {documents.map((d) => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
@@ -433,47 +508,7 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
                 </form>
             </GlassCard>
 
-            {isGenerating && (
-                <GlassCard className="p-5 flex flex-wrap items-center justify-between gap-3 border-[var(--accent-cyan)]/35">
-                    <div className="flex items-center gap-3 text-sm text-[var(--text-primary)]">
-                        <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)] shrink-0" />
-                        <div>
-                            <p className="font-medium">Generating quiz...{job.topic ? ` (${job.topic})` : ''}</p>
-                            <p className="text-xs text-[var(--text-muted)]">
-                                You can switch to Documents, Chat, or Collections — generation will continue in the background.
-                            </p>
-                        </div>
-                    </div>
-                    <StatusBadge tone="ai" pulse>Generating</StatusBadge>
-                </GlassCard>
-            )}
-
-            {job.status === QUIZ_JOB_STATES.FAILED && job.error && (
-                <GlassCard className="p-4 border-rose-500/30 flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-sm text-rose-500 flex items-center gap-2">
-                        <AlertCircle size={16} className="shrink-0" />
-                        <span>{job.error}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <StatusBadge tone="error">Failed</StatusBadge>
-                        <Button type="button" variant="glass" size="sm" onClick={retryQuizGeneration} disabled={isGenerating}>
-                            <RefreshCw size={14} /> Retry
-                        </Button>
-                    </div>
-                </GlassCard>
-            )}
-
-            {job.status === QUIZ_JOB_STATES.COMPLETED && quiz && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                        <StatusBadge tone="ok">Completed</StatusBadge>
-                        <span>
-                            {quiz.document_name} • {quiz.questions.length} questions
-                            {job.topic ? ` • Topic: ${job.topic}` : ''}
-                        </span>
-                    </div>
-                </div>
-            )}
+            <JobStatusBanner job={job} label="quiz" onRetry={() => retryJob('quiz')} />
 
             {quiz && (
                 <div className="space-y-4">
@@ -505,7 +540,7 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
                                             key={oIdx}
                                             type="button"
                                             disabled={submitted}
-                                            onClick={() => setAnswers(prev => ({ ...prev, [qIdx]: oIdx }))}
+                                            onClick={() => setQuizUi((prev) => ({ ...prev, answers: { ...prev.answers, [qIdx]: oIdx } }))}
                                             className={`btn-floating text-left px-3.5 py-2.5 text-sm rounded-xl border flex items-center justify-between gap-2 cursor-pointer ${cls}`}
                                         >
                                             <span>{opt}</span>
@@ -535,47 +570,44 @@ function QuizTool({ documents, selectedDocId, setSelectedDocId, onQuizComplete }
 }
 
 function FlashcardTool({ documents, selectedDocId, setSelectedDocId }) {
-    const [numCards, setNumCards] = useState('6')
-    const [topic, setTopic] = useState('')
-    const [loading, setLoading] = useState(false)
-    const [deck, setDeck] = useState(null)
-    const [index, setIndex] = useState(0)
-    const [revealed, setRevealed] = useState(false)
-    const [reviewed, setReviewed] = useState(new Set())
-    const [error, setError] = useState('')
+    const { jobs, flashcardsUi, setFlashcardsUi, startFlashcards, retryJob } = useAIToolsJobs()
+    const job = jobs.flashcards
+    const loading = job.status === JOB_STATUS.GENERATING
+
+    const [numCards, setNumCards] = useState(() => String(job.params?.num_cards || 6))
+    const [topic, setTopic] = useState(() => job.params?.topic || '')
+
+    useEffect(() => {
+        if (job.status !== JOB_STATUS.IDLE && job.documentIds?.[0]) {
+            setSelectedDocId(job.documentIds[0])
+        }
+    }, [job.id])
 
     const handleGenerate = async (e) => {
         e.preventDefault()
-        setLoading(true)
-        setError('')
-        setIndex(0)
-        setRevealed(false)
-        setReviewed(new Set())
-        try {
-            const data = await generateFlashcards({
-                document_id: parseInt(selectedDocId, 10),
-                num_cards: parseInt(numCards, 10),
-                topic: topic.trim() || null,
-            })
-            setDeck(data)
-        } catch (err) {
-            setError(err.response?.data?.error || err.message)
-        } finally {
-            setLoading(false)
-        }
+        if (loading) return
+        await startFlashcards({
+            document_id: parseInt(selectedDocId, 10),
+            num_cards: Math.max(1, Math.min(12, parseInt(numCards, 10) || 6)),
+            topic: topic.trim() || null,
+        })
     }
 
+    const deck = job.result
     const cards = deck?.flashcards || []
+    const { index, revealed, reviewed } = flashcardsUi
     const current = cards[index]
 
     const handleReveal = () => {
-        setRevealed(true)
-        setReviewed(prev => new Set(prev).add(index))
+        setFlashcardsUi((prev) => ({
+            ...prev,
+            revealed: true,
+            reviewed: prev.reviewed.includes(index) ? prev.reviewed : [...prev.reviewed, index],
+        }))
     }
 
     const goTo = (nextIdx) => {
-        setIndex(nextIdx)
-        setRevealed(false)
+        setFlashcardsUi((prev) => ({ ...prev, index: nextIdx, revealed: false }))
     }
 
     return (
@@ -584,17 +616,17 @@ function FlashcardTool({ documents, selectedDocId, setSelectedDocId }) {
                 <form onSubmit={handleGenerate} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
-                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map((d) => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Number of Cards</label>
-                        <input type="number" min="1" max="12" value={numCards} onChange={(e) => setNumCards(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                        <input type="number" min="1" max="12" value={numCards} onChange={(e) => setNumCards(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Topic (optional)</label>
-                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="All topics" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} disabled={loading} placeholder="All topics" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                     </div>
                     <Button type="submit" variant="aurora" disabled={loading}>
                         {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -603,16 +635,16 @@ function FlashcardTool({ documents, selectedDocId, setSelectedDocId }) {
                 </form>
             </GlassCard>
 
-            {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            <JobStatusBanner job={job} label="flashcards" onRetry={() => retryJob('flashcards')} />
 
             {current && (
                 <div className="max-w-2xl mx-auto space-y-4">
                     <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                         <span>Card {index + 1} of {cards.length}</span>
-                        <span>Study Progress: {reviewed.size} / {cards.length} reviewed</span>
+                        <span>Study Progress: {reviewed.length} / {cards.length} reviewed</span>
                     </div>
                     <div className="h-2 bg-[var(--surface-secondary)] rounded-full overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-[#695CE7] to-[#42D6E8] transition-all" style={{ width: `${(reviewed.size / cards.length) * 100}%` }} />
+                        <div className="h-full bg-gradient-to-r from-[#695CE7] to-[#42D6E8] transition-all" style={{ width: `${(reviewed.length / cards.length) * 100}%` }} />
                     </div>
 
                     <GlassCard variant="elevated" className="p-8 min-h-[250px] flex flex-col justify-between">
@@ -650,37 +682,34 @@ function FlashcardTool({ documents, selectedDocId, setSelectedDocId }) {
 }
 
 function StudyModeTool({ documents, selectedDocId, setSelectedDocId, quizHistory, onOpenQuiz, onOpenFlashcards }) {
-    const [action, setAction] = useState('explain')
-    const [topic, setTopic] = useState('')
-    const [askedQuestion, setAskedQuestion] = useState('')
-    const [userAnswer, setUserAnswer] = useState('')
-    const [loading, setLoading] = useState(false)
-    const [result, setResult] = useState(null)
-    const [error, setError] = useState('')
+    const { jobs, studyUi, setStudyUi, startStudy, retryJob } = useAIToolsJobs()
+    const job = jobs.study
+    const loading = job.status === JOB_STATUS.GENERATING
 
-    const handleRun = async (customAction = action, evalAnswer = false) => {
-        setLoading(true)
-        setError('')
-        try {
-            const data = await studyAssist({
+    const [topic, setTopic] = useState(() => job.params?.topic || '')
+
+    useEffect(() => {
+        if (job.status !== JOB_STATUS.IDLE && job.documentIds?.[0]) {
+            setSelectedDocId(job.documentIds[0])
+        }
+    }, [job.id])
+
+    const handleRun = async (customAction = studyUi.action, evalAnswer = false) => {
+        if (loading) return
+        setStudyUi((prev) => ({ ...prev, action: customAction }))
+        await startStudy(
+            {
                 document_id: parseInt(selectedDocId, 10),
                 action: customAction,
                 topic: topic.trim() || null,
-                question: evalAnswer ? askedQuestion : null,
-                user_answer: evalAnswer ? userAnswer : null,
-            })
-            setResult(data)
-            if (customAction === 'ask_me' && !evalAnswer) {
-                setAskedQuestion(data.content)
-                setUserAnswer('')
-            }
-        } catch (err) {
-            setError(err.response?.data?.error || err.message)
-        } finally {
-            setLoading(false)
-        }
+                question: evalAnswer ? studyUi.askedQuestion : null,
+                user_answer: evalAnswer ? studyUi.userAnswer : null,
+            },
+            { evalAnswer }
+        )
     }
 
+    const result = job.result
     const avgPct = quizHistory.length
         ? Math.round(quizHistory.reduce((s, q) => s + q.pct, 0) / quizHistory.length)
         : 0
@@ -692,22 +721,22 @@ function StudyModeTool({ documents, selectedDocId, setSelectedDocId, quizHistory
                     <h2 className="font-semibold text-base">Interactive Study Mode</h2>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document</label>
-                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        <select value={selectedDocId} onChange={(e) => setSelectedDocId(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map((d) => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Topic / Concept (optional)</label>
-                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g., Context-Free Grammars" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
+                        <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} disabled={loading} placeholder="e.g., Four approaches to AI" className="aurora-input w-full px-3 py-2 text-sm rounded-xl" />
                     </div>
                     <div className="grid grid-cols-1 gap-2">
-                        <Button variant="aurora" size="sm" onClick={() => { setAction('ask_me'); handleRun('ask_me', false) }} disabled={loading}>
+                        <Button variant="aurora" size="sm" onClick={() => handleRun('ask_me', false)} disabled={loading}>
                             Ask Me a Question
                         </Button>
-                        <Button variant="glass" size="sm" onClick={() => { setAction('explain'); handleRun('explain', false) }} disabled={loading}>
+                        <Button variant="glass" size="sm" onClick={() => handleRun('explain', false)} disabled={loading}>
                             Explain Concept
                         </Button>
-                        <Button variant="glass" size="sm" onClick={() => { setAction('revision_notes'); handleRun('revision_notes', false) }} disabled={loading}>
+                        <Button variant="glass" size="sm" onClick={() => handleRun('revision_notes', false)} disabled={loading}>
                             Generate Revision Notes
                         </Button>
                     </div>
@@ -748,67 +777,62 @@ function StudyModeTool({ documents, selectedDocId, setSelectedDocId, quizHistory
                 </GlassCard>
             </div>
 
-            <GlassCard className="lg:col-span-8 p-6 space-y-4">
-                {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
-                {loading && (
-                    <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
-                        <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Preparing study material...
-                    </div>
-                )}
-                {!result && !loading && !error && (
-                    <p className="text-sm text-[var(--text-muted)] text-center py-16">Select a study action on the left to begin.</p>
-                )}
-                {result && !loading && (
-                    <>
-                        <div className="prose prose-sm dark:prose-invert max-w-none">
-                            <ReactMarkdown>{result.content}</ReactMarkdown>
+            <div className="lg:col-span-8 space-y-4">
+                <JobStatusBanner job={job} label="study material" onRetry={() => retryJob('study')} />
+                <GlassCard className="p-6 space-y-4">
+                    {loading && (
+                        <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
+                            <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Preparing study material...
                         </div>
-
-                        {action === 'ask_me' && askedQuestion && (
-                            <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
-                                <label className="block text-xs font-medium text-[var(--text-secondary)]">Your Answer</label>
-                                <textarea
-                                    rows={3}
-                                    value={userAnswer}
-                                    onChange={(e) => setUserAnswer(e.target.value)}
-                                    placeholder="Type your answer to check it against the document..."
-                                    className="aurora-input w-full px-3 py-2 text-sm rounded-xl"
-                                />
-                                <Button variant="aurora" size="sm" onClick={() => handleRun('ask_me', true)} disabled={!userAnswer.trim() || loading}>
-                                    Check My Answer
-                                </Button>
+                    )}
+                    {!result && !loading && job.status !== JOB_STATUS.FAILED && (
+                        <p className="text-sm text-[var(--text-muted)] text-center py-16">Select a study action on the left to begin.</p>
+                    )}
+                    {result && !loading && (
+                        <>
+                            <div className="prose prose-sm dark:prose-invert max-w-none">
+                                <ReactMarkdown>{result.content}</ReactMarkdown>
                             </div>
-                        )}
-                        <CitationBadges citations={result.citations} />
-                    </>
-                )}
-            </GlassCard>
+
+                            {studyUi.action === 'ask_me' && studyUi.askedQuestion && (
+                                <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
+                                    <label className="block text-xs font-medium text-[var(--text-secondary)]">Your Answer</label>
+                                    <textarea
+                                        rows={3}
+                                        value={studyUi.userAnswer}
+                                        onChange={(e) => setStudyUi((prev) => ({ ...prev, userAnswer: e.target.value }))}
+                                        placeholder="Type your answer to check it against the document..."
+                                        className="aurora-input w-full px-3 py-2 text-sm rounded-xl"
+                                    />
+                                    <Button variant="aurora" size="sm" onClick={() => handleRun('ask_me', true)} disabled={!studyUi.userAnswer.trim() || loading}>
+                                        Check My Answer
+                                    </Button>
+                                </div>
+                            )}
+                            <CitationBadges citations={result.citations} />
+                        </>
+                    )}
+                </GlassCard>
+            </div>
         </div>
     )
 }
 
 function CompareTool({ documents }) {
-    const [doc1, setDoc1] = useState(documents[0]?.id ? String(documents[0].id) : '')
-    const [doc2, setDoc2] = useState(documents[1]?.id ? String(documents[1].id) : '')
-    const [loading, setLoading] = useState(false)
-    const [result, setResult] = useState(null)
-    const [error, setError] = useState('')
+    const { jobs, startCompare, retryJob } = useAIToolsJobs()
+    const job = jobs.compare
+    const loading = job.status === JOB_STATUS.GENERATING
+
+    const [doc1, setDoc1] = useState(() => job.documentIds?.[0] || (documents[0]?.id ? String(documents[0].id) : ''))
+    const [doc2, setDoc2] = useState(() => job.documentIds?.[1] || (documents[1]?.id ? String(documents[1].id) : ''))
 
     const handleCompare = async (e) => {
         e.preventDefault()
-        setLoading(true)
-        setError('')
-        try {
-            const data = await compareDocuments({
-                document_id_1: parseInt(doc1, 10),
-                document_id_2: parseInt(doc2, 10),
-            })
-            setResult(data)
-        } catch (err) {
-            setError(err.response?.data?.error || err.message)
-        } finally {
-            setLoading(false)
-        }
+        if (loading) return
+        await startCompare({
+            document_id_1: parseInt(doc1, 10),
+            document_id_2: parseInt(doc2, 10),
+        })
     }
 
     if (documents.length < 2) {
@@ -821,20 +845,22 @@ function CompareTool({ documents }) {
         )
     }
 
+    const result = job.result
+
     return (
         <div className="space-y-6">
             <GlassCard className="p-5">
                 <form onSubmit={handleCompare} className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document A</label>
-                        <select value={doc1} onChange={(e) => setDoc1(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        <select value={doc1} onChange={(e) => setDoc1(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map((d) => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Document B</label>
-                        <select value={doc2} onChange={(e) => setDoc2(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                            {documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
+                        <select value={doc2} onChange={(e) => setDoc2(e.target.value)} disabled={loading} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                            {documents.map((d) => <option key={d.id} value={d.id}>{d.original_filename}</option>)}
                         </select>
                     </div>
                     <Button type="submit" variant="aurora" disabled={loading || doc1 === doc2}>
@@ -844,9 +870,9 @@ function CompareTool({ documents }) {
                 </form>
             </GlassCard>
 
-            {error && <div className="text-sm text-rose-500 flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+            <JobStatusBanner job={job} label="document comparison" onRetry={() => retryJob('compare')} />
 
-            {result && (
+            {result && !loading && (
                 <GlassCard className="p-6">
                     <div className="prose prose-sm dark:prose-invert max-w-none">
                         <ReactMarkdown>{result.comparison}</ReactMarkdown>
