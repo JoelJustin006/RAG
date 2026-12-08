@@ -30,6 +30,12 @@ services:
         value: gemini-3.5-flash-lite
       - key: GEMINI_EMBED_MODEL
         value: gemini-embedding-001
+      - key: GEMINI_TIMEOUT
+        value: "85"
+      - key: GEMINI_CONNECT_TIMEOUT
+        value: "10"
+      - key: GEMINI_MAX_RETRIES
+        value: "2"
       - key: EMBEDDING_DIM
         value: "768"
       - key: MAX_OUTPUT_TOKENS_LIMIT

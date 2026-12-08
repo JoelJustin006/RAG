@@ -288,7 +288,7 @@ class HybridProviderTests(unittest.TestCase):
         mock_gem_res = MagicMock(status_code=200)
         mock_gem_res.iter_lines.return_value = iter(sse_lines)
         with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
-             patch.object(gemini_service._session, "post", return_value=mock_gem_res):
+             patch.object(gemini_service._session, "request", return_value=mock_gem_res):
             stream = ollama_service.generate_chat(msgs, stream=True)
             parsed = [json.loads(line.decode("utf-8")) for line in stream.iter_lines()]
             self.assertEqual(parsed[0]["message"]["content"], "Hi ")
@@ -727,6 +727,128 @@ class AIToolsHybridTests(unittest.TestCase):
             self.assertEqual(mock_scope.call_args_list[0].kwargs["owner_id"], "user_1")
             self.assertEqual(mock_scope.call_args_list[1].kwargs["owner_id"], "user_1")
             self.assertEqual(mock_chat.call_args.kwargs["model"], "gemini-3.5-flash-lite")
+
+
+class TimeoutAndRetryTests(unittest.TestCase):
+    def test_gemini_success_and_no_retry_on_401_or_404(self):
+        ok_resp = MagicMock(status_code=200)
+        ok_resp.json.return_value = {"candidates": [{"content": {"parts": [{"text": "Summary ok"}]}}]}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "k"}, clear=True), \
+             patch.object(gemini_service._session, "request", return_value=ok_resp) as mock_req:
+            out = gemini_service.generate_chat([{"role": "user", "content": "hi"}])
+            self.assertEqual(out["message"]["content"], "Summary ok")
+            self.assertEqual(mock_req.call_count, 1)
+
+        # Non-retryable 401 should fail immediately without retry as GeminiAuthError
+        unauth_resp = MagicMock(status_code=401)
+        unauth_resp.json.return_value = {"error": {"status": "UNAUTHENTICATED", "message": "Invalid key"}}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "k"}, clear=True), \
+             patch.object(gemini_service._session, "request", return_value=unauth_resp) as mock_req, \
+             patch("app.services.gemini_service.time.sleep") as mock_sleep:
+            with self.assertRaises(gemini_service.GeminiAuthError):
+                gemini_service.generate_chat([{"role": "user", "content": "hi"}])
+            self.assertEqual(mock_req.call_count, 1)
+            mock_sleep.assert_not_called()
+
+    def test_gemini_transient_503_retries_then_succeeds(self):
+        r503 = MagicMock(status_code=503)
+        r200 = MagicMock(status_code=200)
+        r200.json.return_value = {"candidates": [{"content": {"parts": [{"text": "Recovered"}]}}]}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "k"}, clear=True), \
+             patch.object(gemini_service, "GEMINI_MAX_RETRIES", 2), \
+             patch.object(gemini_service._session, "request", side_effect=[r503, r200]) as mock_req, \
+             patch("app.services.gemini_service.time.sleep") as mock_sleep:
+            out = gemini_service.generate_chat([{"role": "user", "content": "hi"}])
+            self.assertEqual(out["message"]["content"], "Recovered")
+            self.assertEqual(mock_req.call_count, 2)
+            mock_sleep.assert_called_once()
+
+    def test_gemini_timeout_raises_504_without_duplicate_retry(self):
+        from requests.exceptions import ReadTimeout
+
+        app = Flask(__name__)
+        app.register_blueprint(tools_bp)
+        client = app.test_client()
+        fake_doc = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        fake_chunks = [{"id": 1, "page_number": 1, "content": "Agent theory content."}]
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+             patch("app.routes.tools._owner", return_value="user_1"), \
+             patch.object(ai_tools_service, "get_scoped_chunks", return_value=(fake_doc, fake_chunks)), \
+             patch.object(gemini_service._session, "request", side_effect=ReadTimeout("read timed out")) as mock_req:
+            res = client.post("/api/tools/summarize", json={"document_id": 7, "scope": "complete"})
+            self.assertEqual(res.status_code, 504)
+            self.assertIn("timed out", res.get_json()["error"].lower())
+            # Must not retry ReadTimeout to avoid duplicate Gemini generation requests
+            self.assertEqual(mock_req.call_count, 1)
+
+    def test_ollama_timeout_raises_ollama_timeout_error(self):
+        from requests.exceptions import ReadTimeout
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "ollama"}, clear=True), \
+             patch.object(ollama_service, "validate_model", return_value=True), \
+             patch.object(ollama_service._session, "post", side_effect=ReadTimeout("timed out")):
+            with self.assertRaises(ollama_service.OllamaTimeoutError):
+                ollama_service.generate_chat([{"role": "user", "content": "hi"}], model="llama3.2:3b")
+
+    def test_gemini_error_classifications_in_tools_route(self):
+        app = Flask(__name__)
+        app.register_blueprint(tools_bp)
+        client = app.test_client()
+        fake_doc = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        fake_chunks = [{"id": 1, "page_number": 1, "content": "Agent theory content."}]
+
+        cases = [
+            (400, {"error": {"status": "INVALID_ARGUMENT", "message": "Token limit exceeded"}}, 400, "token limit"),
+            (403, {"error": {"status": "PERMISSION_DENIED", "message": "API key forbidden"}}, 502, "authentication"),
+            (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded"}}, 429, "rate limit"),
+            (503, {"error": {"status": "UNAVAILABLE", "message": "This model is currently experiencing high demand."}}, 503, "high demand"),
+        ]
+        for upstream_code, body, expected_http, expected_substr in cases:
+            resp = MagicMock(status_code=upstream_code, ok=False)
+            resp.json.return_value = body
+            with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+                 patch.object(gemini_service, "GEMINI_MAX_RETRIES", 0), \
+                 patch("app.routes.tools._owner", return_value="user_1"), \
+                 patch.object(ai_tools_service, "get_scoped_chunks", return_value=(fake_doc, fake_chunks)), \
+                 patch.object(gemini_service._session, "request", return_value=resp):
+                r = client.post("/api/tools/summarize", json={"document_id": 7, "scope": "complete"})
+                self.assertEqual(r.status_code, expected_http)
+                self.assertIn(expected_substr, r.get_json()["error"].lower())
+
+    def test_all_five_tools_share_gemini_pipeline_and_retry(self):
+        app = Flask(__name__)
+        app.register_blueprint(tools_bp)
+        client = app.test_client()
+        doc1 = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        doc2 = MagicMock(id=8, original_filename="Module 4.pdf", status="Indexed")
+        chunks = [{"id": 1, "page_number": 1, "content": "Agent theory content."}]
+
+        endpoints = [
+            ("/api/tools/summarize", {"document_id": 7, "scope": "complete"}),
+            ("/api/tools/quiz", {"document_id": 7, "num_questions": 1}),
+            ("/api/tools/flashcards", {"document_id": 7, "num_cards": 1}),
+            ("/api/tools/study", {"document_id": 7, "action": "explain"}),
+            ("/api/tools/compare", {"document_id_1": 7, "document_id_2": 8}),
+        ]
+        for path, payload in endpoints:
+            r503 = MagicMock(status_code=503, ok=False)
+            r503.json.return_value = {"error": {"status": "UNAVAILABLE", "message": "This model is currently experiencing high demand."}}
+            side_effects = [(doc1, chunks), (doc2, chunks)] if path.endswith("/compare") else [(doc1, chunks)]
+
+            with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+                 patch.object(gemini_service, "GEMINI_MAX_RETRIES", 1), \
+                 patch("app.routes.tools._owner", return_value="user_1"), \
+                 patch.object(ai_tools_service, "get_scoped_chunks", side_effect=side_effects), \
+                 patch.object(gemini_service._session, "request", return_value=r503) as mock_req, \
+                 patch("app.services.gemini_service.time.sleep") as mock_sleep:
+                res = client.post(path, json=payload)
+                self.assertEqual(res.status_code, 503, f"Expected 503 on {path}")
+                self.assertIn("high demand", res.get_json()["error"].lower())
+                self.assertEqual(mock_req.call_count, 2)
+                self.assertIn("gemini-3.5-flash-lite:generateContent", mock_req.call_args[0][1])
+                self.assertEqual(mock_req.call_args.kwargs["timeout"], (10, 120))
+                mock_sleep.assert_called_once()
 
 
 if __name__ == "__main__":

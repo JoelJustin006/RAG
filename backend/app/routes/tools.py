@@ -5,6 +5,10 @@ from ..services import ai_tools_service
 from .auth import get_authenticated_owner_id
 from ..services.ollama_service import (
     OllamaError,
+    OllamaTimeoutError,
+    OllamaRateLimitError,
+    OllamaAuthError,
+    OllamaInvalidRequestError,
     OllamaUnavailableError,
     ModelNotFoundError,
 )
@@ -17,13 +21,17 @@ def _owner():
 
 
 def _handle_error(e):
-    if isinstance(e, ValueError):
+    if isinstance(e, (ValueError, OllamaInvalidRequestError)):
         return jsonify({"error": str(e)}), 400
+    if isinstance(e, OllamaRateLimitError):
+        return jsonify({"error": str(e)}), 429
+    if isinstance(e, OllamaTimeoutError):
+        return jsonify({"error": str(e)}), 504
     if isinstance(e, OllamaUnavailableError):
         return jsonify({"error": str(e)}), 503
     if isinstance(e, ModelNotFoundError):
         return jsonify({"error": str(e)}), 404
-    if isinstance(e, OllamaError):
+    if isinstance(e, (OllamaAuthError, OllamaError)):
         return jsonify({"error": str(e)}), 502
     return jsonify({"error": f"Tool execution failed: {str(e)}"}), 500
 

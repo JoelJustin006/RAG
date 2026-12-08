@@ -71,6 +71,34 @@ class OllamaUnavailableError(OllamaError):
 class ModelNotFoundError(OllamaError):
     pass
 
+class OllamaTimeoutError(OllamaError):
+    pass
+
+class OllamaRateLimitError(OllamaError):
+    pass
+
+class OllamaAuthError(OllamaError):
+    pass
+
+class OllamaInvalidRequestError(OllamaError):
+    pass
+
+
+def _raise_translated_gemini_error(err: gemini_service.GeminiError):
+    if isinstance(err, gemini_service.GeminiTimeoutError):
+        raise OllamaTimeoutError(str(err)) from err
+    if isinstance(err, gemini_service.GeminiRateLimitError):
+        raise OllamaRateLimitError(str(err)) from err
+    if isinstance(err, gemini_service.GeminiAuthError):
+        raise OllamaAuthError(str(err)) from err
+    if isinstance(err, gemini_service.GeminiInvalidRequestError):
+        raise OllamaInvalidRequestError(str(err)) from err
+    if isinstance(err, gemini_service.GeminiModelNotFoundError):
+        raise ModelNotFoundError(str(err)) from err
+    if isinstance(err, gemini_service.GeminiUnavailableError):
+        raise OllamaUnavailableError(str(err)) from err
+    raise OllamaError(str(err)) from err
+
 def _get_base_url():
     env_url = os.getenv("OLLAMA_BASE_URL", OLLAMA_BASE_URL).rstrip("/")
     try:
@@ -155,12 +183,8 @@ def generate_embedding(text, model=None):
     if is_gemini_embedding_provider():
         try:
             return gemini_service.generate_embedding(text, model=model or get_default_embedding_model())
-        except gemini_service.GeminiModelNotFoundError as e:
-            raise ModelNotFoundError(str(e))
-        except gemini_service.GeminiUnavailableError as e:
-            raise OllamaUnavailableError(str(e))
         except gemini_service.GeminiError as e:
-            raise OllamaError(str(e))
+            _raise_translated_gemini_error(e)
 
     model = model or get_default_embedding_model()
     if not validate_model(model):
@@ -198,12 +222,8 @@ def generate_embeddings_batch(texts, model=None):
     if is_gemini_embedding_provider():
         try:
             return gemini_service.generate_embeddings_batch(texts, model=model or get_default_embedding_model())
-        except gemini_service.GeminiModelNotFoundError as e:
-            raise ModelNotFoundError(str(e))
-        except gemini_service.GeminiUnavailableError as e:
-            raise OllamaUnavailableError(str(e))
         except gemini_service.GeminiError as e:
-            raise OllamaError(str(e))
+            _raise_translated_gemini_error(e)
 
     model = model or get_default_embedding_model()
     if not validate_model(model):
@@ -246,12 +266,8 @@ def generate_chat(messages, model=None, stream=False, options=None, response_for
                 options=options,
                 response_format=response_format,
             )
-        except gemini_service.GeminiModelNotFoundError as e:
-            raise ModelNotFoundError(str(e))
-        except gemini_service.GeminiUnavailableError as e:
-            raise OllamaUnavailableError(str(e))
         except gemini_service.GeminiError as e:
-            raise OllamaError(str(e))
+            _raise_translated_gemini_error(e)
 
     model = model or get_default_generation_model()
     if not validate_model(model):
@@ -299,7 +315,7 @@ def generate_chat(messages, model=None, stream=False, options=None, response_for
     except ConnectionError:
         raise OllamaUnavailableError("Ollama is unavailable. Please ensure Ollama is running.")
     except Timeout:
-        raise OllamaError("Model generation timed out. The model may still be loading.")
+        raise OllamaTimeoutError("Model generation timed out. The model may still be loading.")
     except HTTPError as e:
         raise OllamaError(f"Ollama returned an error: {str(e)}")
     except RequestException as e:

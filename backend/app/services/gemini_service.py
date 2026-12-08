@@ -1,14 +1,16 @@
 import json
 import os
 import logging
+import time
 import requests
 from requests.exceptions import ConnectionError, Timeout, RequestException
 
 logger = logging.getLogger(__name__)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
-GEMINI_TIMEOUT = int(os.getenv("GEMINI_TIMEOUT", "90"))
+GEMINI_TIMEOUT = int(os.getenv("GEMINI_TIMEOUT", "120"))
 GEMINI_CONNECT_TIMEOUT = int(os.getenv("GEMINI_CONNECT_TIMEOUT", "10"))
+GEMINI_MAX_RETRIES = max(0, int(os.getenv("GEMINI_MAX_RETRIES", "2")))
 DEFAULT_GEMINI_GEN_MODEL = os.getenv("GEMINI_GEN_MODEL", "gemini-3.5-flash-lite")
 DEFAULT_GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "768"))
@@ -27,6 +29,67 @@ class GeminiUnavailableError(GeminiError):
 
 class GeminiModelNotFoundError(GeminiError):
     pass
+
+
+class GeminiTimeoutError(GeminiError):
+    pass
+
+
+class GeminiRateLimitError(GeminiError):
+    pass
+
+
+class GeminiAuthError(GeminiError):
+    pass
+
+
+class GeminiInvalidRequestError(GeminiError):
+    pass
+
+
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+def _request_with_retry(method: str, url: str, *, operation: str, model: str, **kwargs) -> requests.Response:
+    """Execute an HTTP request with bounded retries for safe transient errors only."""
+    max_attempts = 1 + GEMINI_MAX_RETRIES
+    last_exc = None
+    for attempt in range(1, max_attempts + 1):
+        started = time.monotonic()
+        try:
+            res = _session.request(method, url, **kwargs)
+            elapsed = time.monotonic() - started
+            if res.status_code in _RETRYABLE_STATUS_CODES and attempt < max_attempts:
+                category = "rate_limit" if res.status_code == 429 else f"http_{res.status_code}"
+                logger.warning(
+                    "Gemini %s transient failure (%s) in %.2fs [model=%s, attempt=%d/%d]",
+                    operation, category, elapsed, model, attempt, max_attempts,
+                )
+                res.close()
+                time.sleep(min(2 ** (attempt - 1), 4))
+                continue
+            return res
+        except ConnectionError as e:
+            elapsed = time.monotonic() - started
+            last_exc = e
+            logger.warning(
+                "Gemini %s connection error after %.2fs [model=%s, attempt=%d/%d]",
+                operation, elapsed, model, attempt, max_attempts,
+            )
+            if attempt < max_attempts:
+                time.sleep(min(2 ** (attempt - 1), 4))
+                continue
+            raise GeminiUnavailableError("Cannot connect to Google Gemini API.") from e
+        except Timeout as e:
+            elapsed = time.monotonic() - started
+            logger.warning(
+                "Gemini %s timed out (read_timeout) after %.2fs [model=%s, timeout=%ss]",
+                operation, elapsed, model, GEMINI_TIMEOUT,
+            )
+            raise GeminiTimeoutError(
+                "Gemini generation timed out. Try a smaller document scope (e.g., Selected Pages or a specific topic) and retry."
+            ) from e
+    raise GeminiUnavailableError("Cannot connect to Google Gemini API.") from last_exc
 
 
 def _get_api_key() -> str:
@@ -100,21 +163,79 @@ def validate_model(model_name: str) -> bool:
         raise GeminiUnavailableError("Cannot reach Google Gemini API to validate model.")
 
 
-def _raise_for_gemini_status(res: requests.Response, model: str) -> None:
+def _extract_safe_error_info(res: requests.Response) -> tuple[str, str]:
+    """Extract only safe API error status/message fields without exposing keys or prompts."""
+    api_status = ""
+    detail = ""
+    try:
+        err = res.json().get("error", {})
+        if isinstance(err, dict):
+            api_status = str(err.get("status") or "")[:64]
+            detail = str(err.get("message") or "")[:200]
+    except Exception:
+        detail = (res.text or "")[:200]
+    return api_status, detail
+
+
+def _raise_for_gemini_status(
+    res: requests.Response,
+    model: str,
+    *,
+    operation: str = "request",
+    elapsed: float | None = None,
+) -> None:
+    api_status, detail = _extract_safe_error_info(res)
+    elapsed_str = f"{elapsed:.2f}s" if elapsed is not None else "n/a"
+
     if res.status_code == 404:
+        category = "model_not_found"
+        logger.warning(
+            "Gemini %s failed [http=%s, category=%s, api_status=%s, model=%s, elapsed=%s]",
+            operation, res.status_code, category, api_status or "NOT_FOUND", model, elapsed_str,
+        )
         raise GeminiModelNotFoundError(f"Gemini model '{model}' was not found.")
     if res.status_code in (401, 403):
-        raise GeminiUnavailableError("Gemini API authentication failed. Check GEMINI_API_KEY.")
+        category = "auth_or_permission"
+        logger.warning(
+            "Gemini %s failed [http=%s, category=%s, api_status=%s, model=%s, elapsed=%s]",
+            operation, res.status_code, category, api_status or "PERMISSION_DENIED", model, elapsed_str,
+        )
+        raise GeminiAuthError("Gemini API authentication or permission failed. Check GEMINI_API_KEY configuration.")
     if res.status_code == 429:
-        raise GeminiError("Gemini API rate limit reached. Please wait a moment and try again.")
+        category = "rate_limit"
+        logger.warning(
+            "Gemini %s failed [http=%s, category=%s, api_status=%s, model=%s, elapsed=%s]",
+            operation, res.status_code, category, api_status or "RESOURCE_EXHAUSTED", model, elapsed_str,
+        )
+        raise GeminiRateLimitError("Gemini API rate limit reached. Please wait a moment and try again.")
+    if res.status_code == 400:
+        category = "invalid_request"
+        logger.warning(
+            "Gemini %s failed [http=%s, category=%s, api_status=%s, model=%s, elapsed=%s, detail=%s]",
+            operation, res.status_code, category, api_status or "INVALID_ARGUMENT", model, elapsed_str, detail,
+        )
+        raise GeminiInvalidRequestError(
+            f"Gemini rejected the request ({detail or 'invalid request or token limit exceeded'})."
+        )
     if res.status_code >= 500:
-        raise GeminiUnavailableError("Gemini API is temporarily unavailable.")
+        category = "provider_outage"
+        logger.warning(
+            "Gemini %s failed [http=%s, category=%s, api_status=%s, model=%s, elapsed=%s, detail=%s]",
+            operation, res.status_code, category, api_status or "UNAVAILABLE", model, elapsed_str, detail,
+        )
+        if res.status_code == 503 or "high demand" in detail.lower():
+            raise GeminiUnavailableError(
+                "Gemini API is temporarily experiencing high demand (HTTP 503). Please try again shortly."
+            )
+        raise GeminiUnavailableError(
+            f"Gemini API is temporarily unavailable (HTTP {res.status_code}). Please try again shortly."
+        )
     if not res.ok:
-        detail = ""
-        try:
-            detail = res.json().get("error", {}).get("message", "")
-        except Exception:
-            detail = res.text[:200]
+        category = "api_error"
+        logger.warning(
+            "Gemini %s failed [http=%s, category=%s, api_status=%s, model=%s, elapsed=%s, detail=%s]",
+            operation, res.status_code, category, api_status or "ERROR", model, elapsed_str, detail,
+        )
         raise GeminiError(f"Gemini API error ({res.status_code}): {detail or 'Request failed'}")
 
 
@@ -281,9 +402,13 @@ def generate_chat(messages, model=None, stream=False, options=None, response_for
     )
     params = {"key": key, "alt": "sse"} if stream else {"key": key}
 
+    started = time.monotonic()
     try:
-        res = _session.post(
+        res = _request_with_retry(
+            "POST",
             endpoint,
+            operation="generate_chat_stream" if stream else "generate_chat",
+            model=resolved_model,
             params=params,
             json=payload,
             stream=stream,
@@ -291,7 +416,12 @@ def generate_chat(messages, model=None, stream=False, options=None, response_for
         )
         if res.status_code != 200:
             try:
-                _raise_for_gemini_status(res, resolved_model)
+                _raise_for_gemini_status(
+                    res,
+                    resolved_model,
+                    operation="generate_chat_stream" if stream else "generate_chat",
+                    elapsed=time.monotonic() - started,
+                )
             finally:
                 res.close()
 
@@ -305,11 +435,15 @@ def generate_chat(messages, model=None, stream=False, options=None, response_for
         parts = (candidates[0].get("content") or {}).get("parts") or []
         content = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
         return {"message": {"role": "assistant", "content": content}}
-    except (GeminiError, GeminiUnavailableError, GeminiModelNotFoundError):
+    except (
+        GeminiError,
+        GeminiUnavailableError,
+        GeminiModelNotFoundError,
+        GeminiTimeoutError,
+        GeminiRateLimitError,
+        GeminiAuthError,
+        GeminiInvalidRequestError,
+    ):
         raise
-    except ConnectionError:
-        raise GeminiUnavailableError("Cannot connect to Google Gemini API.")
-    except Timeout:
-        raise GeminiError("Gemini generation timed out.")
     except RequestException as e:
         raise GeminiError(f"Gemini generation failed: {str(e)}")
