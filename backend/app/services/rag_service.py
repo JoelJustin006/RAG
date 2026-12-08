@@ -1,5 +1,5 @@
 from .retrieval_service import retrieve_relevant_chunks
-from .ollama_service import generate_chat
+from .ollama_service import generate_chat, get_default_generation_model
 from ..models.document import Document, DocumentChunk
 
 def generate_rag_response(user_query, document_id=None):
@@ -41,7 +41,7 @@ def generate_rag_response(user_query, document_id=None):
         {"role": "user", "content": f"Context:\n{context_text}\n\nQuestion: {user_query}"}
     ]
 
-    response_json = generate_chat(messages, model="llama3.2:3b")
+    response_json = generate_chat(messages, model=get_default_generation_model())
     return response_json['message']['content'], chunks
 
 
@@ -77,7 +77,7 @@ def map_reduce_summarize(document_id):
         
         # We use a shorter timeout for individual batches so it doesn't hang forever
         try:
-            response_json = generate_chat(messages, model="llama3.2:3b")
+            response_json = generate_chat(messages, model=get_default_generation_model())
             partial_summaries.append(response_json['message']['content'])
         except Exception as e:
             print(f"Batch {idx} failed: {e}")
@@ -95,7 +95,7 @@ def map_reduce_summarize(document_id):
     ]
 
     try:
-        final_response = generate_chat(final_messages, model="llama3.2:3b")
+        final_response = generate_chat(final_messages, model=get_default_generation_model())
         final_answer = final_response['message']['content']
     except Exception as e:
         return f"Generated partial summaries, but failed to combine them: {str(e)}", []

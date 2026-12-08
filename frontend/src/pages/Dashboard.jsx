@@ -117,6 +117,11 @@ export default function Dashboard() {
     }
 
     const health = summary.system_health
+    const llmProvider = (health.llm_provider || health.ai_provider || 'ollama').toLowerCase()
+    const embedProvider = (health.embedding_provider || llmProvider).toLowerCase()
+    const llmProviderName = llmProvider === 'gemini' ? 'Gemini' : 'Ollama'
+    const embedProviderName = embedProvider === 'gemini' ? 'Gemini' : 'Ollama'
+    const llmOk = (health.llm_status || health.ollama) === 'ok'
     const docStats = summary.document_analytics
     const chatStats = summary.chat_analytics
     const axisTickColor = isDark ? '#8490A8' : '#606B80'
@@ -163,24 +168,25 @@ export default function Dashboard() {
                     label={health.pgvector === 'ok' ? `v${health.pgvector_version || 'Ready'}` : 'Missing'}
                 />
                 <HealthCard
-                    title="Ollama"
+                    title={llmProviderName}
                     icon={<Bot size={15} className="text-[var(--accent-cyan)]" />}
-                    ok={health.ollama === 'ok'}
-                    label={health.ollama === 'ok' ? 'Connected' : 'Offline'}
+                    ok={llmOk}
+                    label={llmOk ? 'Connected' : 'Offline'}
+                    sub={llmProvider === 'gemini' ? (llmOk ? 'Cloud API' : 'Unavailable') : (llmOk ? 'Local-only' : 'Offline')}
                 />
                 <HealthCard
-                    title="Selected LLM"
+                    title={`Selected LLM (${llmProviderName})`}
                     icon={<Cpu size={15} className="text-amber-500" />}
                     ok={health.selected_llm_available}
                     label={health.selected_llm}
-                    sub={health.selected_llm_available ? 'Ready' : 'Not pulled'}
+                    sub={health.selected_llm_available ? 'Ready' : (llmProvider === 'gemini' ? 'Unavailable' : 'Not pulled')}
                 />
                 <HealthCard
-                    title="Embedding Model"
+                    title={`Embedding (${embedProviderName})`}
                     icon={<Sparkles size={15} className="text-pink-500" />}
                     ok={health.embedding_model_available}
                     label={health.embedding_model}
-                    sub={health.embedding_model_available ? 'Ready' : 'Not pulled'}
+                    sub={health.embedding_model_available ? 'Ready' : (embedProvider === 'gemini' ? 'Unavailable' : 'Not pulled')}
                 />
             </div>
 

@@ -6,7 +6,7 @@ from ..models.document import Document, DocumentChunk
 from ..models.chat import Chat, Message
 from ..models.collection import Collection, CollectionDocument
 from ..models.settings import AppSettings
-from ..services import ollama_service
+from ..services import gemini_service, ollama_service
 from .auth import get_authenticated_owner_id
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -35,11 +35,23 @@ def dashboard_summary():
     except Exception:
         pg_ok = False
 
+    llm_provider = ollama_service.get_active_llm_provider()
+    embedding_provider = ollama_service.get_active_embedding_provider()
+
     settings = AppSettings.query.filter_by(owner_id=owner_id).first() if pg_ok else None
-    selected_llm = settings.generation_model if settings else "llama3.2:3b"
-    embedding_model = settings.embedding_model if settings else "nomic-embed-text"
+    if ollama_service.is_gemini_llm_provider():
+        selected_llm = ollama_service.get_default_generation_model()
+    else:
+        selected_llm = settings.generation_model if settings else ollama_service.get_default_generation_model()
+
+    if ollama_service.is_gemini_embedding_provider():
+        embedding_model = ollama_service.get_default_embedding_model()
+    else:
+        embedding_model = settings.embedding_model if settings else ollama_service.get_default_embedding_model()
 
     ollama_ok = ollama_service.check_status()
+    embedding_ok = ollama_ok if embedding_provider == llm_provider else ollama_service.check_embedding_status()
+
     pulled_names = set()
     if ollama_ok:
         try:
@@ -49,6 +61,17 @@ def dashboard_summary():
 
     def _is_model_present(name):
         return name in pulled_names or f"{name}:latest" in pulled_names
+
+    selected_llm_available = _is_model_present(selected_llm) if ollama_ok else False
+    if embedding_provider == llm_provider:
+        embedding_model_available = _is_model_present(embedding_model) if ollama_ok else False
+    elif ollama_service.is_gemini_embedding_provider():
+        try:
+            embedding_model_available = embedding_ok and gemini_service.validate_model(embedding_model)
+        except Exception:
+            embedding_model_available = False
+    else:
+        embedding_model_available = embedding_ok and ollama_service.validate_model(embedding_model)
 
     # 2. Document Analytics
     docs = Document.query.filter_by(owner_id=owner_id).order_by(Document.created_at.desc()).all() if pg_ok else []
@@ -149,11 +172,16 @@ def dashboard_summary():
             "postgresql": "ok" if pg_ok else "error",
             "pgvector": "ok" if pgvector_ok else "error",
             "pgvector_version": pgvector_version,
+            "ai_provider": llm_provider,
+            "llm_provider": llm_provider,
+            "embedding_provider": embedding_provider,
             "ollama": "ok" if ollama_ok else "error",
+            "llm_status": "ok" if ollama_ok else "error",
+            "embedding_status": "ok" if embedding_ok else "error",
             "selected_llm": selected_llm,
-            "selected_llm_available": _is_model_present(selected_llm) if ollama_ok else False,
+            "selected_llm_available": selected_llm_available,
             "embedding_model": embedding_model,
-            "embedding_model_available": _is_model_present(embedding_model) if ollama_ok else False,
+            "embedding_model_available": embedding_model_available,
         },
         "document_analytics": {
             "total_documents": total_docs,

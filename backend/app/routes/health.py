@@ -37,6 +37,9 @@ def health_system():
     pg_status = "error"
     pgvector_status = "error"
     selected_model = None
+    llm_provider = ollama_service.get_active_llm_provider()
+    embedding_provider = ollama_service.get_active_embedding_provider()
+    embedding_model = ollama_service.get_default_embedding_model()
 
     try:
         db.session.execute(text("SELECT 1"))
@@ -46,20 +49,26 @@ def health_system():
         ).fetchone()
         pgvector_status = "ok" if ext else "error"
         settings_row = AppSettings.query.first()
-        if ollama_service.is_gemini_provider():
+        if ollama_service.is_gemini_llm_provider():
             selected_model = ollama_service.get_default_generation_model()
         else:
             selected_model = settings_row.generation_model if settings_row else ollama_service.get_default_generation_model()
     except Exception:
         logger.exception("System health check failed")
 
-    ollama_ok = ollama_service.check_status()
+    llm_ok = ollama_service.check_status()
+    embedding_ok = llm_ok if embedding_provider == llm_provider else ollama_service.check_embedding_status()
 
     return jsonify({
         "backend": "ok",
         "postgresql": pg_status,
         "pgvector": pgvector_status,
-        "ai_provider": ollama_service.get_active_provider(),
-        "ollama": "ok" if ollama_ok else "error",
+        "ai_provider": llm_provider,
+        "llm_provider": llm_provider,
+        "embedding_provider": embedding_provider,
+        "ollama": "ok" if llm_ok else "error",
+        "llm_status": "ok" if llm_ok else "error",
+        "embedding_status": "ok" if embedding_ok else "error",
         "selected_model": selected_model,
+        "embedding_model": embedding_model,
     }), 200

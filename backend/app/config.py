@@ -5,7 +5,9 @@ from dotenv import load_dotenv
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
 
-load_dotenv(PROJECT_ROOT / ".env")
+# Load backend/.env first, then root .env as fallback; never override OS/platform env vars.
+load_dotenv(BACKEND_DIR / ".env", override=False)
+load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
 def _normalize_database_url(raw_url: str) -> str:
@@ -66,6 +68,8 @@ class Config:
 
     # AI inference configuration ('gemini' for cloud production, 'ollama' for local dev)
     AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama").strip().lower()
+    LLM_PROVIDER = (os.getenv("LLM_PROVIDER") or AI_PROVIDER).strip().lower()
+    EMBEDDING_PROVIDER = (os.getenv("EMBEDDING_PROVIDER") or AI_PROVIDER).strip().lower()
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
     GEMINI_GEN_MODEL = os.getenv("GEMINI_GEN_MODEL", "gemini-2.5-flash")
     GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
@@ -73,6 +77,6 @@ class Config:
 
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
     OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "")
-    OLLAMA_GEN_MODEL = os.getenv("OLLAMA_GEN_MODEL", "llama3.2:3b")
+    OLLAMA_GEN_MODEL = os.getenv("OLLAMA_GEN_MODEL") or os.getenv("OLLAMA_MODEL", "llama3.2:3b")
     OLLAMA_EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
     EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "768"))

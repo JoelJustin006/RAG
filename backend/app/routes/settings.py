@@ -78,6 +78,20 @@ def _serialize_settings(account, settings, owner_id):
     except Exception:
         user = None
 
+    from ..services import ollama_service
+    llm_provider = ollama_service.get_active_llm_provider()
+    embedding_provider = ollama_service.get_active_embedding_provider()
+    resolved_gen_model = (
+        ollama_service.get_default_generation_model()
+        if ollama_service.is_gemini_llm_provider()
+        else settings.generation_model
+    )
+    resolved_embed_model = (
+        ollama_service.get_default_embedding_model()
+        if ollama_service.is_gemini_embedding_provider()
+        else settings.embedding_model
+    )
+
     return {
         "account": {
             "id": user.id if user else None,
@@ -93,10 +107,14 @@ def _serialize_settings(account, settings, owner_id):
         "appearance": {
             "theme": settings.theme,
         },
+        "providers": {
+            "llm_provider": llm_provider,
+            "embedding_provider": embedding_provider,
+        },
         "ollama": {
             "ollama_url": settings.ollama_url,
-            "generation_model": settings.generation_model,
-            "embedding_model": settings.embedding_model,
+            "generation_model": resolved_gen_model,
+            "embedding_model": resolved_embed_model,
         },
         "rag": {
             "chunk_size": settings.chunk_size,
@@ -336,6 +354,45 @@ def delete_account():
 @settings_bp.post("/api/settings/ollama/test")
 @jwt_required()
 def test_ollama_connection():
+    from ..services import gemini_service
+    from ..services.ollama_service import (
+        _get_headers,
+        get_active_embedding_provider,
+        get_active_llm_provider,
+        is_gemini_llm_provider,
+    )
+
+    llm_provider = get_active_llm_provider()
+    embedding_provider = get_active_embedding_provider()
+
+    if is_gemini_llm_provider():
+        gemini_ok = gemini_service.check_status()
+        if not gemini_ok:
+            return jsonify({
+                "status": "error",
+                "provider": "gemini",
+                "llm_provider": llm_provider,
+                "embedding_provider": embedding_provider,
+                "url": "https://generativelanguage.googleapis.com",
+                "models_count": 0,
+                "models": [],
+                "detail": "Gemini API is unreachable or GEMINI_API_KEY is not configured.",
+            }), 503
+        try:
+            models = gemini_service.list_models()
+        except Exception:
+            models = []
+        return jsonify({
+            "status": "ok",
+            "provider": "gemini",
+            "llm_provider": llm_provider,
+            "embedding_provider": embedding_provider,
+            "url": "https://generativelanguage.googleapis.com",
+            "models_count": len(models),
+            "models": models,
+            "detail": f"Connected to Gemini ({len(models)} model(s) available)",
+        }), 200
+
     owner_id = _owner()
     settings = get_or_create_settings(owner_id)
     data = request.get_json(silent=True) or {}
@@ -344,12 +401,14 @@ def test_ollama_connection():
         return jsonify({"status": "error", "detail": "Invalid URL format"}), 400
 
     try:
-        from ..services.ollama_service import _get_headers
         res = requests.get(f"{url}/api/tags", headers=_get_headers(), timeout=5)
         res.raise_for_status()
         models = res.json().get("models", [])
         return jsonify({
             "status": "ok",
+            "provider": "ollama",
+            "llm_provider": llm_provider,
+            "embedding_provider": embedding_provider,
             "url": url,
             "models_count": len(models),
             "models": models,
@@ -358,6 +417,9 @@ def test_ollama_connection():
     except Exception as e:
         return jsonify({
             "status": "error",
+            "provider": "ollama",
+            "llm_provider": llm_provider,
+            "embedding_provider": embedding_provider,
             "url": url,
             "detail": f"Connection failed: {str(e)}",
         }), 503

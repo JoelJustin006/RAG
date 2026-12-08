@@ -20,7 +20,7 @@ import { CardSkeleton } from '../components/ui/Skeleton'
 const SECTIONS = [
     { id: 'account', label: 'Account', icon: User },
     { id: 'appearance', label: 'Appearance', icon: Palette },
-    { id: 'ollama', label: 'Ollama', icon: Cpu },
+    { id: 'ollama', label: 'AI Provider', icon: Cpu },
     { id: 'rag', label: 'RAG', icon: Sliders },
     { id: 'application', label: 'Application', icon: Server },
 ]
@@ -58,6 +58,8 @@ export default function Settings() {
 
     const [theme, setTheme] = useState('system')
 
+    const [llmProvider, setLlmProvider] = useState('ollama')
+    const [embeddingProvider, setEmbeddingProvider] = useState('ollama')
     const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434')
     const [generationModel, setGenerationModel] = useState('llama3.2:3b')
     const [embeddingModel, setEmbeddingModel] = useState('nomic-embed-text')
@@ -113,6 +115,8 @@ export default function Settings() {
                 setTheme(data.appearance.theme)
                 applyTheme(data.appearance.theme)
 
+                setLlmProvider((data.providers?.llm_provider || 'ollama').toLowerCase())
+                setEmbeddingProvider((data.providers?.embedding_provider || 'ollama').toLowerCase())
                 setOllamaUrl(data.ollama.ollama_url)
                 setGenerationModel(data.ollama.generation_model)
                 setEmbeddingModel(data.ollama.embedding_model)
@@ -312,9 +316,15 @@ export default function Settings() {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
     }
 
+    const isGeminiLlm = llmProvider === 'gemini'
+    const isGeminiEmbed = embeddingProvider === 'gemini'
     const pulledNames = new Set(models.map(m => m.name))
-    const isGenAvailable = pulledNames.has(generationModel) || pulledNames.has(`${generationModel}:latest`)
-    const isEmbedAvailable = pulledNames.has(embeddingModel) || pulledNames.has(`${embeddingModel}:latest`)
+    const isGenAvailable = isGeminiLlm
+        ? (ollamaStatus?.status === 'ok' && (pulledNames.size === 0 || pulledNames.has(generationModel)))
+        : (pulledNames.has(generationModel) || pulledNames.has(`${generationModel}:latest`))
+    const isEmbedAvailable = isGeminiEmbed
+        ? (isGeminiLlm ? (ollamaStatus?.status === 'ok' && (pulledNames.size === 0 || pulledNames.has(embeddingModel))) : true)
+        : (pulledNames.has(embeddingModel) || pulledNames.has(`${embeddingModel}:latest`))
 
     if (loading) {
         return (
@@ -578,55 +588,95 @@ export default function Settings() {
                                 <form onSubmit={handleSaveOllama} className="space-y-5">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div>
-                                            <h2 className="text-lg font-semibold">Ollama Configuration</h2>
-                                            <p className="text-sm text-[var(--text-secondary)]">Configure local Ollama server URL and active models.</p>
+                                            <h2 className="text-lg font-semibold">
+                                                {isGeminiLlm ? 'Gemini Configuration' : 'Ollama Configuration'}
+                                            </h2>
+                                            <p className="text-sm text-[var(--text-secondary)]">
+                                                {isGeminiLlm
+                                                    ? 'Active LLM provider is Gemini. Local Ollama is not required in this environment.'
+                                                    : 'Configure local Ollama server URL and active models.'}
+                                            </p>
                                         </div>
-                                        <StatusBadge tone={ollamaStatus?.status === 'ok' ? 'ok' : 'error'}>
-                                            {ollamaStatus?.status === 'ok' ? 'Connected' : 'Offline'}
-                                        </StatusBadge>
+                                        <div className="flex items-center gap-2">
+                                            {isGeminiLlm && (
+                                                <StatusBadge tone="ai" dot={false}>
+                                                    Ollama: Local-only / Not required
+                                                </StatusBadge>
+                                            )}
+                                            <StatusBadge tone={ollamaStatus?.status === 'ok' ? 'ok' : 'error'}>
+                                                {ollamaStatus?.status === 'ok' ? 'Connected' : 'Offline'}
+                                            </StatusBadge>
+                                        </div>
                                     </div>
 
-                                    <div>
-                                        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Ollama Server URL</label>
-                                        <div className="flex gap-2">
-                                            <input type="url" value={ollamaUrl} onChange={(e) => setOllamaUrl(e.target.value)} className="aurora-input flex-1 px-3 py-2 text-sm rounded-xl" />
+                                    {!isGeminiLlm ? (
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Ollama Server URL</label>
+                                            <div className="flex gap-2">
+                                                <input type="url" value={ollamaUrl} onChange={(e) => setOllamaUrl(e.target.value)} className="aurora-input flex-1 px-3 py-2 text-sm rounded-xl" />
+                                                <Button type="button" variant="glass" size="sm" onClick={() => runOllamaTest(ollamaUrl, false)} disabled={testingOllama}>
+                                                    <RefreshCw size={14} className={testingOllama ? 'animate-spin' : ''} /> Test & Refresh
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="flex items-center justify-between p-3.5 rounded-xl bg-[var(--surface-secondary)] text-xs">
+                                            <span className="text-[var(--text-secondary)]">
+                                                Cloud provider: <strong className="text-[var(--text-primary)]">Gemini</strong>
+                                            </span>
                                             <Button type="button" variant="glass" size="sm" onClick={() => runOllamaTest(ollamaUrl, false)} disabled={testingOllama}>
-                                                <RefreshCw size={14} className={testingOllama ? 'animate-spin' : ''} /> Test & Refresh
+                                                <RefreshCw size={14} className={testingOllama ? 'animate-spin' : ''} /> Refresh Status
                                             </Button>
                                         </div>
-                                    </div>
+                                    )}
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
                                             <div className="flex items-center justify-between mb-1">
-                                                <label className="text-xs font-medium text-[var(--text-secondary)]">Generation Model</label>
+                                                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                                                    Generation Model ({isGeminiLlm ? 'Gemini' : 'Ollama'})
+                                                </label>
                                                 <span className={`text-[11px] ${isGenAvailable ? 'text-emerald-500' : 'text-amber-500'}`}>
-                                                    {isGenAvailable ? 'Available' : 'Not pulled'}
+                                                    {isGenAvailable ? 'Available' : (isGeminiLlm ? 'Unavailable' : 'Not pulled')}
                                                 </span>
                                             </div>
-                                            <select value={generationModel} onChange={(e) => setGenerationModel(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                                                {!models.some(m => m.name === generationModel) && (
-                                                    <option value={generationModel}>{generationModel}</option>
-                                                )}
-                                                {models.filter(m => !m.name.includes('embed')).map(m => (
-                                                    <option key={m.name} value={m.name}>{m.name} ({(m.size / 1e9).toFixed(1)} GB)</option>
-                                                ))}
-                                            </select>
+                                            {isGeminiLlm ? (
+                                                <div className="aurora-input w-full px-3 py-2 text-sm rounded-xl bg-[var(--surface-secondary)]/60">
+                                                    {generationModel}
+                                                </div>
+                                            ) : (
+                                                <select value={generationModel} onChange={(e) => setGenerationModel(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                                                    {!models.some(m => m.name === generationModel) && (
+                                                        <option value={generationModel}>{generationModel}</option>
+                                                    )}
+                                                    {models.filter(m => !m.name.includes('embed')).map(m => (
+                                                        <option key={m.name} value={m.name}>{m.name} ({(m.size / 1e9).toFixed(1)} GB)</option>
+                                                    ))}
+                                                </select>
+                                            )}
                                         </div>
 
                                         <div>
                                             <div className="flex items-center justify-between mb-1">
-                                                <label className="text-xs font-medium text-[var(--text-secondary)]">Embedding Model</label>
+                                                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                                                    Embedding Model ({isGeminiEmbed ? 'Gemini' : 'Ollama'})
+                                                </label>
                                                 <span className={`text-[11px] ${isEmbedAvailable ? 'text-emerald-500' : 'text-amber-500'}`}>
-                                                    {isEmbedAvailable ? 'Available' : 'Not pulled'}
+                                                    {isEmbedAvailable ? 'Available' : (isGeminiEmbed ? 'Unavailable' : 'Not pulled')}
                                                 </span>
                                             </div>
-                                            <select value={embeddingModel} onChange={(e) => setEmbeddingModel(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
-                                                <option value="nomic-embed-text">nomic-embed-text (768 dims)</option>
-                                                {models.filter(m => m.name.includes('embed') && !m.name.startsWith('nomic-embed-text')).map(m => (
-                                                    <option key={m.name} value={m.name}>{m.name}</option>
-                                                ))}
-                                            </select>
+                                            {isGeminiEmbed ? (
+                                                <div className="aurora-input w-full px-3 py-2 text-sm rounded-xl bg-[var(--surface-secondary)]/60">
+                                                    {embeddingModel} (768 dims)
+                                                </div>
+                                            ) : (
+                                                <select value={embeddingModel} onChange={(e) => setEmbeddingModel(e.target.value)} className="aurora-input w-full px-3 py-2 text-sm rounded-xl">
+                                                    <option value="nomic-embed-text">nomic-embed-text (768 dims)</option>
+                                                    {models.filter(m => m.name.includes('embed') && !m.name.startsWith('nomic-embed-text')).map(m => (
+                                                        <option key={m.name} value={m.name}>{m.name}</option>
+                                                    ))}
+                                                </select>
+                                            )}
                                         </div>
                                     </div>
 
@@ -636,43 +686,47 @@ export default function Settings() {
                                         </div>
                                     )}
 
-                                    <Button type="submit" variant="aurora" disabled={saving}>
-                                        <Save size={15} /> Save Ollama Settings
-                                    </Button>
+                                    {!isGeminiLlm && (
+                                        <Button type="submit" variant="aurora" disabled={saving}>
+                                            <Save size={15} /> Save Ollama Settings
+                                        </Button>
+                                    )}
                                 </form>
                             </GlassCard>
 
-                            <GlassCard className="p-6 space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <h3 className="font-semibold text-sm">Available Local Models ({models.length})</h3>
-                                    <button onClick={() => runOllamaTest(ollamaUrl, false)} disabled={testingOllama} className="text-xs text-[var(--accent-primary)] hover:underline flex items-center gap-1 cursor-pointer">
-                                        <RefreshCw size={12} className={testingOllama ? 'animate-spin' : ''} /> Refresh Model List
-                                    </button>
-                                </div>
-                                <div className="space-y-2">
-                                    {models.length === 0 ? (
-                                        <p className="text-xs text-[var(--text-muted)]">No models detected at {ollamaUrl}.</p>
-                                    ) : (
-                                        models.map(m => (
-                                            <div key={m.name} className="flex justify-between items-center text-xs p-2.5 bg-[var(--surface-secondary)] rounded-xl">
-                                                <span className="font-medium">{m.name}</span>
-                                                <span className="text-[var(--text-muted)]">{(m.size / 1e9).toFixed(2)} GB</span>
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
+                            {!isGeminiLlm && (
+                                <GlassCard className="p-6 space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <h3 className="font-semibold text-sm">Available Local Models ({models.length})</h3>
+                                        <button onClick={() => runOllamaTest(ollamaUrl, false)} disabled={testingOllama} className="text-xs text-[var(--accent-primary)] hover:underline flex items-center gap-1 cursor-pointer">
+                                            <RefreshCw size={12} className={testingOllama ? 'animate-spin' : ''} /> Refresh Model List
+                                        </button>
+                                    </div>
+                                    <div className="space-y-2">
+                                        {models.length === 0 ? (
+                                            <p className="text-xs text-[var(--text-muted)]">No models detected at {ollamaUrl}.</p>
+                                        ) : (
+                                            models.map(m => (
+                                                <div key={m.name} className="flex justify-between items-center text-xs p-2.5 bg-[var(--surface-secondary)] rounded-xl">
+                                                    <span className="font-medium">{m.name}</span>
+                                                    <span className="text-[var(--text-muted)]">{(m.size / 1e9).toFixed(2)} GB</span>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
 
-                                <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
-                                    <h4 className="text-xs font-semibold text-[var(--text-muted)] flex items-center gap-1.5 uppercase tracking-wide">
-                                        <Terminal size={13} /> Model Setup Instructions
-                                    </h4>
-                                    <pre className="text-xs p-3.5 rounded-2xl bg-[#09090B] text-zinc-100 border border-white/10 overflow-x-auto">
-                                        {`ollama serve
+                                    <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
+                                        <h4 className="text-xs font-semibold text-[var(--text-muted)] flex items-center gap-1.5 uppercase tracking-wide">
+                                            <Terminal size={13} /> Model Setup Instructions
+                                        </h4>
+                                        <pre className="text-xs p-3.5 rounded-2xl bg-[#09090B] text-zinc-100 border border-white/10 overflow-x-auto">
+                                            {`ollama serve
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text`}
-                                    </pre>
-                                </div>
-                            </GlassCard>
+                                        </pre>
+                                    </div>
+                                </GlassCard>
+                            )}
                         </div>
                     )}
 

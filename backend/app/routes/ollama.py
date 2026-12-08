@@ -8,10 +8,20 @@ ollama_bp = Blueprint("ollama", __name__)
 @jwt_required()
 def get_status():
     is_running = ollama_service.check_status()
+    llm_provider = ollama_service.get_active_llm_provider()
+    if ollama_service.is_gemini_llm_provider():
+        return jsonify({
+            "status": "ok" if is_running else "error",
+            "provider": llm_provider,
+            "url": "https://generativelanguage.googleapis.com",
+            "detail": "Gemini API is reachable" if is_running else "Gemini API is unreachable or GEMINI_API_KEY is missing",
+        }), 200 if is_running else 503
+
     return jsonify({
         "status": "ok" if is_running else "error",
-        "url": ollama_service.OLLAMA_BASE_URL,
-        "detail": "Ollama is reachable" if is_running else "Connection refused"
+        "provider": llm_provider,
+        "url": ollama_service._get_base_url(),
+        "detail": "Ollama is reachable" if is_running else "Connection refused",
     }), 200 if is_running else 503
 
 @ollama_bp.get("/api/ollama/models")

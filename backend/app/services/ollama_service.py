@@ -7,22 +7,40 @@ from . import gemini_service
 logger = logging.getLogger(__name__)
 
 
+def get_active_llm_provider() -> str:
+    fallback = os.getenv("AI_PROVIDER") or "ollama"
+    return (os.getenv("LLM_PROVIDER") or fallback).strip().lower()
+
+
+def get_active_embedding_provider() -> str:
+    fallback = os.getenv("AI_PROVIDER") or "ollama"
+    return (os.getenv("EMBEDDING_PROVIDER") or fallback).strip().lower()
+
+
 def get_active_provider() -> str:
-    return (os.getenv("AI_PROVIDER") or "ollama").strip().lower()
+    return get_active_llm_provider()
+
+
+def is_gemini_llm_provider() -> bool:
+    return get_active_llm_provider() == "gemini"
+
+
+def is_gemini_embedding_provider() -> bool:
+    return get_active_embedding_provider() == "gemini"
 
 
 def is_gemini_provider() -> bool:
-    return get_active_provider() == "gemini"
+    return is_gemini_llm_provider()
 
 
 def get_default_generation_model() -> str:
-    if is_gemini_provider():
+    if is_gemini_llm_provider():
         return os.getenv("GEMINI_GEN_MODEL", gemini_service.DEFAULT_GEMINI_GEN_MODEL)
-    return os.getenv("OLLAMA_GEN_MODEL", "llama3.2:3b")
+    return os.getenv("OLLAMA_GEN_MODEL") or os.getenv("OLLAMA_MODEL") or "llama3.2:3b"
 
 
 def get_default_embedding_model() -> str:
-    if is_gemini_provider():
+    if is_gemini_embedding_provider():
         return os.getenv("GEMINI_EMBED_MODEL", gemini_service.DEFAULT_GEMINI_EMBED_MODEL)
     return os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
 
@@ -73,9 +91,7 @@ def _get_base_url():
     return env_url
 
 
-def check_status():
-    if is_gemini_provider():
-        return gemini_service.check_status()
+def _check_ollama_status():
     try:
         res = _session.get(f"{_get_base_url()}/api/tags", headers=_get_headers(), timeout=5)
         res.raise_for_status()
@@ -85,8 +101,20 @@ def check_status():
     except Exception:
         return False
 
+
+def check_status():
+    if is_gemini_llm_provider():
+        return gemini_service.check_status()
+    return _check_ollama_status()
+
+
+def check_embedding_status():
+    if is_gemini_embedding_provider():
+        return gemini_service.check_status()
+    return _check_ollama_status()
+
 def list_models():
-    if is_gemini_provider():
+    if is_gemini_llm_provider():
         try:
             return gemini_service.list_models()
         except gemini_service.GeminiUnavailableError as e:
@@ -103,7 +131,7 @@ def list_models():
         raise OllamaError(f"Failed to fetch models: {str(e)}")
 
 def validate_model(model_name):
-    if is_gemini_provider():
+    if is_gemini_llm_provider():
         try:
             return gemini_service.validate_model(model_name)
         except gemini_service.GeminiUnavailableError as e:
@@ -124,7 +152,7 @@ def validate_model(model_name):
         raise OllamaUnavailableError("Cannot reach Ollama to validate model.")
 
 def generate_embedding(text, model=None):
-    if is_gemini_provider():
+    if is_gemini_embedding_provider():
         try:
             return gemini_service.generate_embedding(text, model=model or get_default_embedding_model())
         except gemini_service.GeminiModelNotFoundError as e:
@@ -167,7 +195,7 @@ def generate_embedding(text, model=None):
 
 def generate_embeddings_batch(texts, model=None):
     """Generates embeddings for a list of texts in a single API call."""
-    if is_gemini_provider():
+    if is_gemini_embedding_provider():
         try:
             return gemini_service.generate_embeddings_batch(texts, model=model or get_default_embedding_model())
         except gemini_service.GeminiModelNotFoundError as e:
@@ -209,7 +237,7 @@ def generate_embeddings_batch(texts, model=None):
         raise OllamaError(f"Batch embedding generation failed: {str(e)}")
 
 def generate_chat(messages, model=None, stream=False, options=None, response_format=None):
-    if is_gemini_provider():
+    if is_gemini_llm_provider():
         try:
             return gemini_service.generate_chat(
                 messages,

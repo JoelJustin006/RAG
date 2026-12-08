@@ -21,7 +21,7 @@ const navItems = [
 
 export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
     const [isCollapsed, setIsCollapsed] = useState(false)
-    const [ollamaStatus, setOllamaStatus] = useState('checking')
+    const [providerState, setProviderState] = useState({ status: 'checking', provider: null })
     const location = useLocation()
     const navigate = useNavigate()
     const { isAuthenticated, user, logout } = useAuth()
@@ -30,16 +30,29 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
         if (!isAuthenticated) return
         const checkStatus = async () => {
             try {
-                await api.get('/ollama/status')
-                setOllamaStatus('ok')
-            } catch {
-                setOllamaStatus('error')
+                const { data } = await api.get('/ollama/status')
+                setProviderState({
+                    status: data?.status === 'ok' ? 'ok' : 'error',
+                    provider: data?.provider || null,
+                })
+            } catch (err) {
+                setProviderState({
+                    status: 'error',
+                    provider: err.response?.data?.provider || null,
+                })
             }
         }
         checkStatus()
         const interval = setInterval(checkStatus, 15000)
         return () => clearInterval(interval)
     }, [isAuthenticated])
+
+    const providerLabel =
+        providerState.provider === 'gemini'
+            ? 'Gemini'
+            : providerState.provider === 'ollama'
+                ? 'Ollama'
+                : 'AI'
 
     const handleLogout = async () => {
         if (onCloseMobile) onCloseMobile()
@@ -108,21 +121,21 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
                     {isCollapsed ? (
                         <span
                             className={`w-2.5 h-2.5 rounded-full ${
-                                ollamaStatus === 'ok'
+                                providerState.status === 'ok'
                                     ? 'bg-emerald-500'
-                                    : ollamaStatus === 'error'
+                                    : providerState.status === 'error'
                                         ? 'bg-rose-500'
                                         : 'bg-amber-400 animate-pulse'
                             }`}
-                            title={`Ollama: ${ollamaStatus}`}
+                            title={`${providerLabel}: ${providerState.status}`}
                         />
                     ) : (
                         <StatusBadge
-                            tone={ollamaStatus === 'ok' ? 'ok' : ollamaStatus === 'error' ? 'error' : 'warning'}
-                            pulse={ollamaStatus === 'checking'}
+                            tone={providerState.status === 'ok' ? 'ok' : providerState.status === 'error' ? 'error' : 'warning'}
+                            pulse={providerState.status === 'checking'}
                             className="w-full justify-center py-1.5"
                         >
-                            Ollama: {ollamaStatus === 'ok' ? 'Connected' : ollamaStatus === 'error' ? 'Offline' : 'Checking...'}
+                            {providerLabel}: {providerState.status === 'ok' ? 'Connected' : providerState.status === 'error' ? 'Offline' : 'Checking...'}
                         </StatusBadge>
                     )}
                 </div>
