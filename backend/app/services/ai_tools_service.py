@@ -10,7 +10,7 @@ from .ollama_service import generate_chat, get_default_generation_model, is_gemi
 def _tools_model() -> str:
     if is_gemini_provider():
         return get_default_generation_model()
-    return os.getenv("OLLAMA_TOOLS_MODEL", "llama3.2:3b")
+    return os.getenv("OLLAMA_TOOLS_MODEL") or get_default_generation_model()
 
 ACADEMIC_GROUNDING_INSTRUCTION = (
     "You are an academic study assistant. Generate the requested study material exclusively from the "

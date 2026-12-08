@@ -5,7 +5,7 @@ import {
     Eye, Award, AlertCircle, BookOpen, RefreshCw, FileText, HelpCircle,
     Layers, GraduationCap, GitCompare, ChevronDown
 } from 'lucide-react'
-import { getDocuments, getSourcePreview } from '../services/api'
+import { getDocuments, getSourcePreview, getSettings } from '../services/api'
 import { useAIToolsJobs, JOB_STATUS } from '../context/AIToolsJobContext'
 import GlassCard from '../components/ui/GlassCard'
 import StatusBadge from '../components/ui/StatusBadge'
@@ -27,6 +27,7 @@ export default function AITools() {
     const [selectedDocId, setSelectedDocId] = useState('')
     const [loadingDocs, setLoadingDocs] = useState(true)
     const [docsError, setDocsError] = useState('')
+    const [llmProvider, setLlmProvider] = useState(null)
 
     const [quizHistory, setQuizHistory] = useState(() => {
         try {
@@ -61,6 +62,24 @@ export default function AITools() {
         loadDocuments()
     }, [loadDocuments])
 
+    useEffect(() => {
+        let active = true
+        getSettings()
+            .then((data) => {
+                if (active && data?.providers?.llm_provider) {
+                    setLlmProvider(data.providers.llm_provider.toLowerCase())
+                }
+            })
+            .catch(() => {
+                // Non-fatal: keep neutral fallback label if settings fetch fails
+            })
+        return () => {
+            active = false
+        }
+    }, [])
+
+    const providerLabel = llmProvider === 'gemini' ? 'Gemini' : llmProvider === 'ollama' ? 'Ollama' : 'AI'
+
     const recordQuizScore = (docName, score, total, difficulty) => {
         const next = [
             { docName, score, total, pct: Math.round((score / total) * 100), difficulty, date: new Date().toISOString() },
@@ -75,7 +94,7 @@ export default function AITools() {
             <div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">AI Tools</h1>
                 <p className="text-[var(--text-secondary)] mt-1 text-sm">
-                    Grounded study, summarization, quiz, flashcard, and document comparison tools powered by Ollama.
+                    Grounded study, summarization, quiz, flashcard, and document comparison tools powered by {providerLabel}.
                 </p>
             </div>
 
@@ -126,7 +145,7 @@ export default function AITools() {
                         <SourcePreviewCard documentId={selectedDocId} />
                     )}
                     {activeToolTab === 'summarizer' && (
-                        <SummarizerTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} />
+                        <SummarizerTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} providerLabel={providerLabel} />
                     )}
                     {activeToolTab === 'quiz' && (
                         <QuizTool documents={documents} selectedDocId={selectedDocId} setSelectedDocId={setSelectedDocId} onQuizComplete={recordQuizScore} />
@@ -329,7 +348,7 @@ function CitationBadges({ citations }) {
     )
 }
 
-function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
+function SummarizerTool({ documents, selectedDocId, setSelectedDocId, providerLabel = 'AI' }) {
     const { jobs, startSummarizer, retryJob } = useAIToolsJobs()
     const job = jobs.summarizer
     const loading = job.status === JOB_STATUS.GENERATING
@@ -421,7 +440,7 @@ function SummarizerTool({ documents, selectedDocId, setSelectedDocId }) {
                     )}
                     {loading && (
                         <div className="flex items-center justify-center py-16 text-[var(--text-secondary)] gap-2 text-sm">
-                            <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Generating grounded summary with Ollama...
+                            <Loader2 size={18} className="animate-spin text-[var(--accent-cyan)]" /> Generating grounded summary with {providerLabel}...
                         </div>
                     )}
                     {result && !loading && (

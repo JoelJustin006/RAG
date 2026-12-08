@@ -158,12 +158,13 @@ _ensure_optional_extensions_stubbed()
 
 from flask import Flask  # noqa: E402
 from requests.exceptions import ConnectionError as ReqConnectionError  # noqa: E402
-from app.services import gemini_service, ollama_service, embedding_service, retrieval_service, rag_service  # noqa: E402
+from app.services import gemini_service, ollama_service, embedding_service, retrieval_service, rag_service, ai_tools_service  # noqa: E402
 from app.routes.health import health_bp  # noqa: E402
 from app.routes.ollama import ollama_bp  # noqa: E402
 from app.routes.dashboard import dashboard_bp  # noqa: E402
 from app.routes.settings import settings_bp  # noqa: E402
 from app.routes.auth import auth_bp  # noqa: E402
+from app.routes.tools import tools_bp  # noqa: E402
 
 
 class HybridProviderTests(unittest.TestCase):
@@ -204,7 +205,7 @@ class HybridProviderTests(unittest.TestCase):
             "AI_PROVIDER": "gemini",
             "LLM_PROVIDER": "gemini",
             "EMBEDDING_PROVIDER": "gemini",
-            "GEMINI_GEN_MODEL": "gemini-2.5-flash",
+            "GEMINI_GEN_MODEL": "gemini-3.5-flash-lite",
             "GEMINI_EMBED_MODEL": "gemini-embedding-001",
         }
         with patch.dict(os.environ, env, clear=True):
@@ -212,7 +213,7 @@ class HybridProviderTests(unittest.TestCase):
             self.assertEqual(ollama_service.get_active_embedding_provider(), "gemini")
             self.assertTrue(ollama_service.is_gemini_llm_provider())
             self.assertTrue(ollama_service.is_gemini_embedding_provider())
-            self.assertEqual(ollama_service.get_default_generation_model(), "gemini-2.5-flash")
+            self.assertEqual(ollama_service.get_default_generation_model(), "gemini-3.5-flash-lite")
             self.assertEqual(ollama_service.get_default_embedding_model(), "gemini-embedding-001")
 
     # 6. Ollama offline handling
@@ -238,8 +239,8 @@ class HybridProviderTests(unittest.TestCase):
         with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
              patch.object(gemini_service, "validate_model", return_value=True) as mock_gem_val, \
              patch.object(ollama_service._session, "post") as mock_oll_post:
-            self.assertTrue(ollama_service.validate_model("gemini-2.5-flash"))
-            mock_gem_val.assert_called_once_with("gemini-2.5-flash")
+            self.assertTrue(ollama_service.validate_model("gemini-3.5-flash-lite"))
+            mock_gem_val.assert_called_once_with("gemini-3.5-flash-lite")
             mock_oll_post.assert_not_called()
 
         mock_resp = MagicMock(status_code=200)
@@ -319,7 +320,7 @@ class HybridProviderTests(unittest.TestCase):
             "LLM_PROVIDER": "gemini",
             "EMBEDDING_PROVIDER": "gemini",
             "GEMINI_API_KEY": "k",
-            "GEMINI_GEN_MODEL": "gemini-2.5-flash",
+            "GEMINI_GEN_MODEL": "gemini-3.5-flash-lite",
             "GEMINI_EMBED_MODEL": "gemini-embedding-001",
         }
 
@@ -329,7 +330,7 @@ class HybridProviderTests(unittest.TestCase):
             raise AssertionError(f"Unexpected HTTP call in mocked test: {url}")
 
         gemini_models = [
-            {"name": "gemini-2.5-flash", "displayName": "Gemini 2.5 Flash"},
+            {"name": "gemini-3.5-flash-lite", "displayName": "Gemini 2.5 Flash"},
             {"name": "gemini-embedding-001", "displayName": "Gemini Embedding 001"},
         ]
 
@@ -386,7 +387,7 @@ class HybridProviderTests(unittest.TestCase):
             self.assertEqual(d_health["llm_provider"], "gemini")
             self.assertEqual(d_health["embedding_provider"], "gemini")
             self.assertEqual(d_health["ollama"], "ok")
-            self.assertEqual(d_health["selected_model"], "gemini-2.5-flash")
+            self.assertEqual(d_health["selected_model"], "gemini-3.5-flash-lite")
 
             # /api/dashboard/summary
             r_dash = client.get("/api/dashboard/summary")
@@ -395,7 +396,7 @@ class HybridProviderTests(unittest.TestCase):
             self.assertEqual(sh["llm_provider"], "gemini")
             self.assertEqual(sh["embedding_provider"], "gemini")
             self.assertEqual(sh["ollama"], "ok")
-            self.assertEqual(sh["selected_llm"], "gemini-2.5-flash")
+            self.assertEqual(sh["selected_llm"], "gemini-3.5-flash-lite")
             self.assertTrue(sh["selected_llm_available"])
             self.assertEqual(sh["embedding_model"], "gemini-embedding-001")
             self.assertTrue(sh["embedding_model_available"])
@@ -414,7 +415,7 @@ class HybridProviderTests(unittest.TestCase):
             d_set = r_set.get_json()
             self.assertEqual(d_set["providers"]["llm_provider"], "gemini")
             self.assertEqual(d_set["providers"]["embedding_provider"], "gemini")
-            self.assertEqual(d_set["ollama"]["generation_model"], "gemini-2.5-flash")
+            self.assertEqual(d_set["ollama"]["generation_model"], "gemini-3.5-flash-lite")
             self.assertEqual(d_set["ollama"]["embedding_model"], "gemini-embedding-001")
 
             # GET /api/ollama/status
@@ -565,6 +566,167 @@ class HybridProviderTests(unittest.TestCase):
             self.assertEqual(dh["embedding_provider"], "gemini")
             self.assertEqual(dh["llm_status"], "ok")
             self.assertEqual(dh["embedding_status"], "ok")
+
+
+class AIToolsHybridTests(unittest.TestCase):
+    def _make_tools_app(self):
+        app = Flask(__name__)
+        app.register_blueprint(tools_bp)
+        return app.test_client()
+
+    def _fake_chunks(self, doc_id=1):
+        return [
+            {"id": 10 + doc_id, "page_number": 1, "content": "Intelligent agents perceive their environment through sensors and act through actuators."},
+            {"id": 20 + doc_id, "page_number": 2, "content": "Rational agents select actions that maximize expected performance measure given percept sequences."},
+        ]
+
+    # A. Provider selection for AI Tools
+    def test_tools_model_selection(self):
+        with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "EMBEDDING_PROVIDER": "gemini"}, clear=True):
+            self.assertEqual(ai_tools_service._tools_model(), "gemini-3.5-flash-lite")
+            self.assertEqual(ollama_service.get_active_embedding_provider(), "gemini")
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "ollama", "EMBEDDING_PROVIDER": "gemini"}, clear=True):
+            self.assertEqual(ai_tools_service._tools_model(), "llama3.2:3b")
+            self.assertEqual(ollama_service.get_active_embedding_provider(), "gemini")
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "ollama", "OLLAMA_GEN_MODEL": "qwen2.5:3b"}, clear=True):
+            self.assertEqual(ai_tools_service._tools_model(), "qwen2.5:3b")
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "ollama", "OLLAMA_GEN_MODEL": "qwen2.5:3b", "OLLAMA_TOOLS_MODEL": "llama3.2:latest"}, clear=True):
+            self.assertEqual(ai_tools_service._tools_model(), "llama3.2:latest")
+
+    # B. Document Summarizer (complete, pages, section, ownership)
+    def test_summarizer_scopes_provider_and_ownership(self):
+        client = self._make_tools_app()
+        fake_doc = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        fake_chunks = self._fake_chunks(7)
+
+        for scope, extra in [("complete", {}), ("pages", {"page_start": 1, "page_end": 2}), ("section", {"section_query": "rational agents"})]:
+            with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+                 patch("app.routes.tools._owner", return_value="user_1"), \
+                 patch.object(ai_tools_service, "get_scoped_chunks", return_value=(fake_doc, fake_chunks)) as mock_scope, \
+                 patch.object(ai_tools_service, "generate_chat", return_value={"message": {"content": "Grounded summary (Page 1)."}}) as mock_chat:
+                res = client.post("/api/tools/summarize", json={"document_id": 7, "scope": scope, "style": "detailed", **extra})
+                self.assertEqual(res.status_code, 200)
+                body = res.get_json()
+                self.assertEqual(body["document_name"], "Module 3.pdf")
+                self.assertEqual(body["scope"], scope)
+                self.assertIn("Grounded summary", body["summary"])
+                self.assertTrue(len(body["citations"]) > 0)
+                mock_scope.assert_called_once()
+                self.assertEqual(mock_scope.call_args.kwargs["owner_id"], "user_1")
+                self.assertEqual(mock_chat.call_args.kwargs["model"], "gemini-3.5-flash-lite")
+
+        # Ownership enforcement: Document not found -> 400
+        with patch("app.routes.tools._owner", return_value="user_2"), \
+             patch("app.services.ai_tools_service.Document") as mock_doc_cls:
+            mock_doc_cls.query.filter_by.return_value.first.return_value = None
+            res_unauth = client.post("/api/tools/summarize", json={"document_id": 7})
+            self.assertEqual(res_unauth.status_code, 400)
+            mock_doc_cls.query.filter_by.assert_called_once_with(id=7, owner_id="user_2")
+
+    # C. Quiz Generator
+    def test_quiz_generator_json_schema_and_ownership(self):
+        client = self._make_tools_app()
+        fake_doc = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        quiz_json = json.dumps({
+            "questions": [{
+                "question": "What does a rational agent maximize?",
+                "options": ["Expected performance", "Random noise", "Latency", "Memory"],
+                "correct_index": 0,
+                "explanation": "Defined on Page 2.",
+                "page_number": 2,
+            }]
+        })
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+             patch("app.routes.tools._owner", return_value="user_1"), \
+             patch.object(ai_tools_service, "get_scoped_chunks", return_value=(fake_doc, self._fake_chunks(7))) as mock_scope, \
+             patch.object(ai_tools_service, "generate_chat", return_value={"message": {"content": quiz_json}}) as mock_chat:
+            res = client.post("/api/tools/quiz", json={"document_id": 7, "difficulty": "medium", "num_questions": 1})
+            self.assertEqual(res.status_code, 200)
+            body = res.get_json()
+            self.assertEqual(len(body["questions"]), 1)
+            q = body["questions"][0]
+            self.assertEqual(len(q["options"]), 4)
+            self.assertEqual(q["correct_index"], 0)
+            self.assertIn("Page 2", q["explanation"])
+            self.assertTrue(len(body["citations"]) > 0)
+            self.assertEqual(mock_scope.call_args.kwargs["owner_id"], "user_1")
+            self.assertEqual(mock_chat.call_args.kwargs["response_format"], "json")
+            self.assertEqual(mock_chat.call_args.kwargs["model"], "gemini-3.5-flash-lite")
+
+    # D. Flashcards
+    def test_flashcards_json_schema_citations_and_ownership(self):
+        client = self._make_tools_app()
+        fake_doc = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        cards_json = json.dumps({
+            "flashcards": [{
+                "question": "What are sensors and actuators?",
+                "answer": "Interfaces through which an agent perceives and acts.",
+                "page_number": 1,
+            }]
+        })
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+             patch("app.routes.tools._owner", return_value="user_1"), \
+             patch.object(ai_tools_service, "get_scoped_chunks", return_value=(fake_doc, self._fake_chunks(7))) as mock_scope, \
+             patch.object(ai_tools_service, "generate_chat", return_value={"message": {"content": cards_json}}) as mock_chat:
+            res = client.post("/api/tools/flashcards", json={"document_id": 7, "num_cards": 1})
+            self.assertEqual(res.status_code, 200)
+            body = res.get_json()
+            self.assertEqual(len(body["flashcards"]), 1)
+            self.assertEqual(body["flashcards"][0]["source_document"], "Module 3.pdf")
+            self.assertTrue(len(body["citations"]) > 0)
+            self.assertEqual(mock_scope.call_args.kwargs["owner_id"], "user_1")
+            self.assertEqual(mock_chat.call_args.kwargs["response_format"], "json")
+            self.assertEqual(mock_chat.call_args.kwargs["model"], "gemini-3.5-flash-lite")
+
+    # E. Study Mode (explain, ask_me, revision_notes)
+    def test_study_mode_actions_and_provider_selection(self):
+        client = self._make_tools_app()
+        fake_doc = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+
+        for action in ("explain", "ask_me", "revision_notes"):
+            with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+                 patch("app.routes.tools._owner", return_value="user_1"), \
+                 patch.object(ai_tools_service, "get_scoped_chunks", return_value=(fake_doc, self._fake_chunks(7))), \
+                 patch.object(ai_tools_service, "generate_chat", return_value={"message": {"content": f"Study {action} content (Page 1)"}}) as mock_chat:
+                res = client.post("/api/tools/study", json={"document_id": 7, "action": action, "topic": "agents"})
+                self.assertEqual(res.status_code, 200)
+                body = res.get_json()
+                self.assertEqual(body["action"], action)
+                self.assertEqual(body["document_name"], "Module 3.pdf")
+                self.assertIn(action, body["content"])
+                self.assertTrue(len(body["citations"]) > 0)
+                self.assertEqual(mock_chat.call_args.kwargs["model"], "gemini-3.5-flash-lite")
+
+    # F. Compare Docs
+    def test_compare_docs_independent_retrieval_ownership_and_same_id_rejection(self):
+        client = self._make_tools_app()
+        doc1 = MagicMock(id=7, original_filename="Module 3.pdf", status="Indexed")
+        doc2 = MagicMock(id=8, original_filename="Module 4.pdf", status="Indexed")
+
+        with patch("app.routes.tools._owner", return_value="user_1"):
+            res_same = client.post("/api/tools/compare", json={"document_id_1": 7, "document_id_2": 7})
+            self.assertEqual(res_same.status_code, 400)
+
+        with patch.dict(os.environ, {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "k"}, clear=True), \
+             patch("app.routes.tools._owner", return_value="user_1"), \
+             patch.object(ai_tools_service, "get_scoped_chunks", side_effect=[(doc1, self._fake_chunks(7)), (doc2, self._fake_chunks(8))]) as mock_scope, \
+             patch.object(ai_tools_service, "generate_chat", return_value={"message": {"content": "## Similarities\nBoth cover agents."}}) as mock_chat:
+            res = client.post("/api/tools/compare", json={"document_id_1": 7, "document_id_2": 8})
+            self.assertEqual(res.status_code, 200)
+            body = res.get_json()
+            self.assertEqual(body["doc_1"]["name"], "Module 3.pdf")
+            self.assertEqual(body["doc_2"]["name"], "Module 4.pdf")
+            self.assertIn("Similarities", body["comparison"])
+            self.assertEqual(len(body["citations"]), 4)
+            self.assertEqual(mock_scope.call_count, 2)
+            self.assertEqual(mock_scope.call_args_list[0].kwargs["owner_id"], "user_1")
+            self.assertEqual(mock_scope.call_args_list[1].kwargs["owner_id"], "user_1")
+            self.assertEqual(mock_chat.call_args.kwargs["model"], "gemini-3.5-flash-lite")
 
 
 if __name__ == "__main__":

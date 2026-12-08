@@ -71,7 +71,7 @@ class Config:
     LLM_PROVIDER = (os.getenv("LLM_PROVIDER") or AI_PROVIDER).strip().lower()
     EMBEDDING_PROVIDER = (os.getenv("EMBEDDING_PROVIDER") or AI_PROVIDER).strip().lower()
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_GEN_MODEL = os.getenv("GEMINI_GEN_MODEL", "gemini-2.5-flash")
+    GEMINI_GEN_MODEL = os.getenv("GEMINI_GEN_MODEL", "gemini-3.5-flash-lite")
     GEMINI_EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
     MAX_OUTPUT_TOKENS_LIMIT = int(os.getenv("MAX_OUTPUT_TOKENS_LIMIT", "2048"))
 
